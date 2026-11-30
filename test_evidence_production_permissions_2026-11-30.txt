@@ -1,0 +1,72 @@
+Villa San Remigio Catalogue - Production Permission Test Evidence
+=================================================================
+
+Test date: 2026-11-30
+Environment: PROD - Supabase Cloud
+Project: Villa San Remigio Catalogue
+Project reference: zxhrtrzcilyhpdwurkzy
+Branch: main / PRODUCTION
+Test type: Read-only permission inspection
+
+Objective (Italian):
+Verificare in produzione che il ruolo anon possa leggere le viste pubbliche, non possa modificare i dati e non possa accedere a note interne, campi di audit o registri di log.
+
+Expected result:
+- anon can read public_plants and public_species.
+- anon cannot insert or update plants or either public view.
+- anon cannot read plants.notes, plant audit fields, species audit fields, or logs.
+- The query is read-only and does not modify production data.
+
+SQL executed:
+SELECT
+  has_table_privilege('anon', 'public.plants', 'INSERT') AS anon_insert_plants,
+  has_table_privilege('anon', 'public.plants', 'UPDATE') AS anon_update_plants,
+  has_table_privilege('anon', 'public.public_plants', 'SELECT') AS anon_read_public_plants,
+  has_table_privilege('anon', 'public.public_plants', 'INSERT') AS anon_insert_public_plants,
+  has_table_privilege('anon', 'public.public_plants', 'UPDATE') AS anon_update_public_plants,
+  has_table_privilege('anon', 'public.public_species', 'SELECT') AS anon_read_public_species,
+  has_table_privilege('anon', 'public.public_species', 'INSERT') AS anon_insert_public_species,
+  has_table_privilege('anon', 'public.public_species', 'UPDATE') AS anon_update_public_species,
+  has_column_privilege('anon', 'public.plants', 'notes', 'SELECT') AS anon_read_plant_notes,
+  has_column_privilege('anon', 'public.plants', 'created_by', 'SELECT') AS anon_read_plant_audit,
+  has_column_privilege('anon', 'public.species', 'created_by', 'SELECT') AS anon_read_species_audit,
+  has_table_privilege('anon', 'public.logs', 'SELECT') AS anon_read_logs;
+
+Expected output:
+anon_insert_plants=false
+anon_update_plants=false
+anon_read_public_plants=true
+anon_insert_public_plants=false
+anon_update_public_plants=false
+anon_read_public_species=true
+anon_insert_public_species=false
+anon_update_public_species=false
+anon_read_plant_notes=false
+anon_read_plant_audit=false
+anon_read_species_audit=false
+anon_read_logs=false
+
+Observed output:
+anon_insert_plants=false
+anon_update_plants=false
+anon_read_public_plants=true
+anon_insert_public_plants=false
+anon_update_public_plants=false
+anon_read_public_species=true
+anon_insert_public_species=false
+anon_update_public_species=false
+anon_read_plant_notes=false
+anon_read_plant_audit=false
+anon_read_species_audit=false
+anon_read_logs=false
+
+Result: PASS. Observed privileges match the expected result.
+
+Additional read-only deployment confirmation:
+- Remote migration history listed versions 20261130001249 and 20261130010919 as applied.
+- The public schema contained base tables profiles, species, plants, logs and views public_plants, public_species.
+
+Limitations:
+- This test checked database grants, not a live anonymous HTTP/API request.
+- No production records were inserted or modified by this test.
+- No passwords, database credentials, or API secrets are recorded here.
