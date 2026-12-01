@@ -1,0 +1,156 @@
+EVIDENZA TEST — CREAZIONE E ATTIVAZIONE SPECIE
+
+Data: 2026-12-02
+Ambiente: Produzione — Supabase, progetto Villa San Remigio Catalogue (zxhrtrzcilyhpdwurkzy)
+
+Obiettivo del test
+Creare 15 specie arboree pertinenti all’area del Verbano / Lago Maggiore, attribuire l’operazione al profilo amministratore, mantenerle inizialmente in bozza, attivarle in seguito e verificare la registrazione degli eventi di creazione nella tabella logs.
+
+Risultato atteso
+- Creazione di 15 record, codici S0001–S0015, inizialmente con species_status = DRAFT.
+- created_by valorizzato dal trigger di audit usando l’identità dell’amministratore autenticato.
+- Attivazione delle 15 specie con species_status = ACTIVE.
+- Una riga di audit di creazione per ciascuna specie.
+- L’attivazione delle specie non modifica né pubblica automaticamente le piante.
+
+SQL utilizzato per la creazione
+L’istruzione seguente è la stessa eseguita nel SQL Editor di produzione.
+
+-- Initial Piemonte / Verbano species catalogue. All inserted records remain DRAFT.
+-- Run in Supabase SQL Editor for the PRODUCTION project.
+-- Existing rows with the same scientific name are skipped; a code already assigned to a different taxon stops the transaction.
+-- The species audit trigger sets created_by from auth.uid(); audit fields are not supplied directly.
+BEGIN;
+SELECT set_config('request.jwt.claims', '{"sub":"00bc5841-4bdc-40b6-bea0-b199baa06718","role":"authenticated"}', true);
+SELECT set_config('request.jwt.claim.sub', '00bc5841-4bdc-40b6-bea0-b199baa06718', true);
+SET LOCAL ROLE authenticated;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.species s
+    JOIN (VALUES ('S0001','Abies alba'), ('S0002','Acer pseudoplatanus'), ('S0003','Alnus glutinosa'), ('S0004','Betula pendula'), ('S0005','Castanea sativa'), ('S0006','Fagus sylvatica'), ('S0007','Fraxinus excelsior'), ('S0008','Pinus sylvestris'), ('S0009','Populus alba'), ('S0010','Populus nigra'), ('S0011','Quercus petraea'), ('S0012','Quercus robur'), ('S0013','Robinia pseudoacacia'), ('S0014','Salix alba'), ('S0015','Tilia cordata')) AS v(species_code, scientific_name)
+      ON s.species_code = v.species_code
+    WHERE lower(trim(s.scientific_name)) <> lower(trim(v.scientific_name))
+  ) THEN
+    RAISE EXCEPTION 'One or more planned species codes are already assigned to a different species.';
+  END IF;
+END $$;
+
+INSERT INTO public.species (species_code, scientific_name, scientific_author, common_name_en, common_name_it, family_name, genus_name, order_name, tribe_name, description_en, description_it, etymology, origin, growth_form, foliage_type, flowering_period, typical_height_min_m, typical_height_max_m, habitat, uses, distribution_status, distribution_area, invasive_status, protection_level, conservation_status, conservation_source, acta_plantarum_url, species_status)
+VALUES
+('S0001', 'Abies alba', 'Mill.', 'European silver fir', 'Abete bianco', 'Pinaceae', 'Abies', 'Pinales', NULL, 'A tall evergreen conifer of cool, humid montane forests. In the Verbano area it occurs in the limited conifer component of Val Grande forests.', 'Conifera sempreverde di alto fusto, tipica dei boschi montani freschi e umidi. Nel Verbano è presente nella componente conifera, limitata, dei boschi della Val Grande.', NULL, 'Central and southern Europe', 'TREE', 'EVERGREEN', 'April–May', 30, 50, 'Cool, humid montane forests; deep, fresh soils and shaded slopes.', 'Timber; forest regeneration and habitat structure.', 'NATIVE', 'Piemonte; montane forests of Verbano and Val Grande.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:60468511-2/general-information', NULL, 'DRAFT'),
+('S0002', 'Acer pseudoplatanus', 'L.', 'Sycamore maple', 'Acero di monte', 'Sapindaceae', 'Acer', 'Sapindales', NULL, 'A deciduous broadleaf tree of fresh, humid woods and ravines. It is recorded among the trees of the Val Grande gorges and local mixed forests.', 'Albero deciduo di boschi freschi e umidi e delle forre. È citato tra gli alberi delle forre e dei boschi misti della Val Grande.', NULL, 'Europe and western Asia', 'TREE', 'DECIDUOUS', 'April–May', 20, 30, 'Fresh, fertile woodland, ravines and mountain slopes.', 'Timber; shade; restoration of mixed woodland.', 'NATIVE', 'Piemonte; humid ravines and montane woods of Verbano.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:781462-1/general-information', NULL, 'DRAFT'),
+('S0003', 'Alnus glutinosa', '(L.) Gaertn.', 'Black alder', 'Ontano nero', 'Betulaceae', 'Alnus', 'Fagales', NULL, 'A deciduous tree of wet soils, riverbanks and alluvial woods. The Fondo Toce management plan records it in riparian alder and willow communities.', 'Albero deciduo di terreni umidi, rive e boschi alluvionali. Il piano di gestione di Fondo Toce lo documenta nelle formazioni riparie di ontani e salici.', NULL, 'Europe, North Africa and western Asia', 'TREE', 'DECIDUOUS', 'February–April', 15, 25, 'Wet, periodically flooded soils, river margins and alluvial woods.', 'Riparian restoration; erosion control; timber and habitat.', 'NATIVE', 'Piemonte; Toce river and wetlands near Lago Maggiore.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:30036759-2/general-information', NULL, 'DRAFT'),
+('S0004', 'Betula pendula', 'Roth', 'Silver birch', 'Betulla', 'Betulaceae', 'Betula', 'Fagales', NULL, 'A light-demanding deciduous pioneer tree, found in open woods and mixed woodland. It is listed among the trees of local mixed woods in the Fondo Toce plan.', 'Albero deciduo pioniero ed eliofilo, presente in boschi aperti e formazioni miste. È elencato tra gli alberi dei boschi misti locali nel piano di Fondo Toce.', NULL, 'Europe and northern Asia', 'TREE', 'DECIDUOUS', 'April–May', 15, 25, 'Open woodland, clearings and well-drained soils; tolerates poor soils.', 'Pioneer woodland; timber; habitat and restoration.', 'NATIVE', 'Piemonte; scattered in local mixed and open woods.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:295174-1/general-information', NULL, 'DRAFT'),
+('S0005', 'Castanea sativa', 'Mill.', 'Sweet chestnut', 'Castagno', 'Fagaceae', 'Castanea', 'Fagales', NULL, 'A deciduous tree strongly associated with the lower Val Grande and long-established wooded landscapes around settlements. It is a defining species of the local mixed broadleaf woods.', 'Albero deciduo molto legato alla bassa Val Grande e ai paesaggi boscati storicamente associati agli insediamenti. È una specie caratterizzante dei boschi misti di latifoglie locali.', NULL, 'Mediterranean region and western Asia; long cultivated in Piemonte', 'TREE', 'DECIDUOUS', 'June–July', 20, 30, 'Warm, well-drained woodland on acidic to neutral soils, from lowlands to hills.', 'Edible nuts; timber; traditional coppice and landscape value.', 'NATIVE', 'Piemonte; widespread in lower Val Grande and Verbano hills.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:295349-1', NULL, 'DRAFT'),
+('S0006', 'Fagus sylvatica', 'L.', 'European beech', 'Faggio', 'Fagaceae', 'Fagus', 'Fagales', NULL, 'A deciduous canopy tree and the most widespread tree species in the upper Val Grande, especially on humid slopes. It forms extensive beech woods at montane elevations.', 'Albero deciduo dominante e specie arborea più diffusa dell’alta Val Grande, soprattutto sui versanti umidi. Forma faggete estese alle quote montane.', NULL, 'Central and southern Europe', 'TREE', 'DECIDUOUS', 'April–May', 25, 40, 'Humid montane slopes and deep, fresh soils; locally on both shaded and rainy slopes.', 'Timber; canopy and habitat; watershed and soil protection.', 'NATIVE', 'Piemonte; especially upper Val Grande and montane Verbano.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:305836-2/general-information', NULL, 'DRAFT'),
+('S0007', 'Fraxinus excelsior', 'L.', 'European ash', 'Frassino maggiore', 'Oleaceae', 'Fraxinus', 'Lamiales', NULL, 'A deciduous tree of fresh mixed woods, ravines and alluvial habitats. It is named in the priority alluvial forest habitat associated with Alnus glutinosa in the Fondo Toce plan.', 'Albero deciduo di boschi misti freschi, forre e ambienti alluvionali. È citato nell’habitat prioritario dei boschi alluvionali associati ad Alnus glutinosa nel piano di Fondo Toce.', NULL, 'Europe and western Asia', 'TREE', 'DECIDUOUS', 'March–April', 20, 40, 'Fresh, fertile soils; ravines and alluvial woodland.', 'Timber; restoration and habitat; note global Near Threatened status.', 'NATIVE', 'Piemonte; alluvial woods, ravines and mixed forests of Verbano.', 'NOT_INVASIVE', NULL, 'NT', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:609009-1/general-information', NULL, 'DRAFT'),
+('S0008', 'Pinus sylvestris', 'L.', 'Scots pine', 'Pino silvestre', 'Pinaceae', 'Pinus', 'Pinales', NULL, 'An evergreen conifer of open, sunny woodland and dry, well-drained soils. It occurs in the regional Lake Maggiore protected-area landscape, though it is not a dominant conifer of Val Grande.', 'Conifera sempreverde di boschi aperti e soleggiati e di suoli drenati. È presente nel paesaggio delle aree protette del Lago Maggiore, ma non è una conifera dominante della Val Grande.', NULL, 'Europe and northern Asia', 'TREE', 'EVERGREEN', 'May–June', 20, 40, 'Open woodland, dry slopes and well-drained soils.', 'Timber; reforestation; habitat and landscape.', 'NATIVE', 'Piemonte; locally in open woods around Lago Maggiore.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/263353-1', NULL, 'DRAFT'),
+('S0009', 'Populus alba', 'L.', 'White poplar', 'Pioppo bianco', 'Salicaceae', 'Populus', 'Malpighiales', NULL, 'A tall deciduous poplar of riverbanks and alluvial woodland. The Fondo Toce plan records it among the poplars in riparian woods along the Toce.', 'Pioppo deciduo di alto fusto, tipico di rive e boschi alluvionali. Il piano di Fondo Toce lo documenta tra i pioppi dei boschi ripari lungo il Toce.', NULL, 'Europe, North Africa and western Asia', 'TREE', 'DECIDUOUS', 'March–April', 20, 30, 'Riverbanks and alluvial soils with groundwater access.', 'Riparian restoration; timber; bank stabilization and habitat.', 'NATIVE', 'Piemonte; Toce river riparian woods and Lago Maggiore margins.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:776573-1/general-information', NULL, 'DRAFT'),
+('S0010', 'Populus nigra', 'L.', 'Black poplar', 'Pioppo nero', 'Salicaceae', 'Populus', 'Malpighiales', NULL, 'A tall deciduous tree of river corridors and alluvial woods. The Fondo Toce plan documents it among the poplars in riparian stands along the Toce.', 'Albero deciduo di alto fusto dei corridoi fluviali e dei boschi alluvionali. Il piano di Fondo Toce lo documenta tra i pioppi delle formazioni riparie lungo il Toce.', NULL, 'Europe, North Africa and western Asia', 'TREE', 'DECIDUOUS', 'March–April', 20, 30, 'Riverbanks and alluvial woodland; requires moist soils and open light.', 'Riparian restoration; timber; bank stabilization and habitat.', 'NATIVE', 'Piemonte; Toce river corridor and Lago Maggiore lowlands.', 'NOT_INVASIVE', NULL, 'DD', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:776790-1/general-information', NULL, 'DRAFT'),
+('S0011', 'Quercus petraea', '(Matt.) Liebl.', 'Sessile oak', 'Rovere', 'Fagaceae', 'Quercus', 'Fagales', NULL, 'A deciduous oak of well-drained hillsides and mixed woodland. Regional forest references include it among Piemonte native trees; it is suitable for the drier woodland component of the local landscape.', 'Quercia decidua di versanti drenati e boschi misti. Le fonti forestali regionali la includono tra gli alberi autoctoni del Piemonte; è adatta alla componente più asciutta del paesaggio locale.', NULL, 'Europe and western Asia', 'TREE', 'DECIDUOUS', 'April–May', 20, 40, 'Well-drained, acidic to neutral soils in mixed and montane woodland.', 'Durable timber; biodiversity and mixed-forest restoration.', 'NATIVE', 'Piemonte; hills and montane mixed woodland.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:359961-1/general-information', NULL, 'DRAFT'),
+('S0012', 'Quercus robur', 'L.', 'Pedunculate oak', 'Farnia', 'Fagaceae', 'Quercus', 'Fagales', NULL, 'A large deciduous oak of lowland and riverside mixed woodland. It is recorded in the Fondo Toce mixed broadleaf woods and in the local Lake Maggiore protected-area landscape.', 'Grande quercia decidua dei boschi misti planiziali e ripari. È documentata nei boschi misti di Fondo Toce e nel paesaggio delle aree protette del Lago Maggiore.', NULL, 'Europe and western Asia', 'TREE', 'DECIDUOUS', 'April–May', 20, 40, 'Deep, fertile soils in lowland woodland and river valleys; tolerates seasonal moisture.', 'Timber; habitat; restoration of native lowland woodland.', 'NATIVE', 'Piemonte; lowland and riverside woods around Lago Maggiore and Toce.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/304293-2', NULL, 'DRAFT'),
+('S0013', 'Robinia pseudoacacia', 'L.', 'Black locust', 'Robinia (falsa acacia)', 'Fabaceae', 'Robinia', 'Fabales', NULL, 'A deciduous tree native to eastern North America and introduced to Piemonte. It is widespread locally but listed by Regione Piemonte for invasive-species management; its ecological impact depends on site and stand.', 'Albero deciduo originario del Nord America orientale e introdotto in Piemonte. È diffuso localmente ma inserito dalla Regione Piemonte negli elenchi per la gestione delle specie invasive; l’impatto varia secondo sito e popolamento.', NULL, 'Eastern North America; introduced to Europe and Italy', 'TREE', 'DECIDUOUS', 'May–June', 15, 25, 'Disturbed and open sites, woodland margins, roadsides and dry or moderately moist soils.', 'Timber and melliferous flowers; manage spread in sensitive native habitats.', 'NON_NATIVE', 'Introduced and widespread in Piemonte, including disturbed sites in Verbano.', 'INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:30034699-2/general-information', NULL, 'DRAFT'),
+('S0014', 'Salix alba', 'L.', 'White willow', 'Salice bianco', 'Salicaceae', 'Salix', 'Malpighiales', NULL, 'A deciduous riverside tree of moist alluvial soils. The Fondo Toce plan describes it as dominant in riparian woods along the Toce and assigns those woods priority habitat status.', 'Albero deciduo ripario di suoli alluvionali umidi. Il piano di Fondo Toce lo descrive come dominante nei boschi ripari lungo il Toce, riconosciuti come habitat prioritario.', NULL, 'Europe, North Africa and western Asia', 'TREE', 'DECIDUOUS', 'March–April', 15, 25, 'Riverbanks, floodplains and moist alluvial soils.', 'Riparian restoration; bank stabilization; basketry and wood uses.', 'NATIVE', 'Piemonte; Toce river banks, wetlands and Lago Maggiore shore.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:776974-1/general-information', NULL, 'DRAFT'),
+('S0015', 'Tilia cordata', 'Mill.', 'Small-leaved lime', 'Tiglio selvatico', 'Malvaceae', 'Tilia', 'Malvales', NULL, 'A deciduous broadleaf tree of mixed woodland and humid ravines. It is recorded in the Val Grande gorges and in mixed woods at Fondo Toce.', 'Albero deciduo di boschi misti e forre umide. È documentato nelle forre della Val Grande e nei boschi misti di Fondo Toce.', NULL, 'Europe and western Asia', 'TREE', 'DECIDUOUS', 'June–July', 20, 30, 'Fresh, fertile woodland and humid ravines; tolerates some shade.', 'Timber; melliferous flowers; mixed-forest restoration and habitat.', 'NATIVE', 'Piemonte; humid ravines and mixed lowland/montane woods of Verbano.', 'NOT_INVASIVE', NULL, 'LC', 'https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:835277-1/general-information', NULL, 'DRAFT')
+ON CONFLICT ((lower(trim(scientific_name)))) DO NOTHING
+RETURNING species_code, scientific_name, species_status;
+
+COMMIT;
+
+
+SQL utilizzato per l’attivazione
+
+BEGIN;
+
+SELECT set_config(
+  'request.jwt.claims',
+  '{"sub":"00bc5841-4bdc-40b6-bea0-b199baa06718","role":"authenticated"}',
+  true
+);
+SELECT set_config(
+  'request.jwt.claim.sub',
+  '00bc5841-4bdc-40b6-bea0-b199baa06718',
+  true
+);
+
+SET LOCAL ROLE authenticated;
+
+UPDATE public.species
+SET species_status = 'ACTIVE'
+WHERE species_code BETWEEN 'S0001' AND 'S0015'
+  AND species_status = 'DRAFT';
+
+COMMIT;
+
+SELECT species_code, scientific_name, species_status
+FROM public.species
+WHERE species_code BETWEEN 'S0001' AND 'S0015'
+ORDER BY species_code;
+
+SQL utilizzato per verificare gli eventi di creazione
+
+SELECT
+  s.species_code,
+  s.scientific_name,
+  COUNT(l.log_id) AS creation_logs
+FROM public.species s
+LEFT JOIN public.logs l
+  ON l.record_id = s.species_id
+  AND l.entity_type = 'SPECIES'
+  AND l.action = 'CREATE'
+WHERE s.species_code BETWEEN 'S0001' AND 'S0015'
+GROUP BY s.species_code, s.scientific_name
+ORDER BY s.species_code;
+
+Risultato ottenuto
+- Create 15 specie, codici S0001–S0015; il risultato iniziale ha mostrato species_status = DRAFT per tutte.
+- La query di verifica ha mostrato created_by = 00bc5841-4bdc-40b6-bea0-b199baa06718 per tutte le 15 specie.
+- L’aggiornamento ha portato tutte le 15 specie a species_status = ACTIVE.
+- La verifica dei log ha restituito un evento CREATE per ciascuna specie.
+
+Stato finale delle specie
+Species code | Scientific name       | Species status
+-------------|-----------------------|---------------
+S0001  | Abies alba             | ACTIVE
+S0002  | Acer pseudoplatanus    | ACTIVE
+S0003  | Alnus glutinosa        | ACTIVE
+S0004  | Betula pendula         | ACTIVE
+S0005  | Castanea sativa        | ACTIVE
+S0006  | Fagus sylvatica        | ACTIVE
+S0007  | Fraxinus excelsior     | ACTIVE
+S0008  | Pinus sylvestris       | ACTIVE
+S0009  | Populus alba           | ACTIVE
+S0010  | Populus nigra          | ACTIVE
+S0011  | Quercus petraea        | ACTIVE
+S0012  | Quercus robur          | ACTIVE
+S0013  | Robinia pseudoacacia   | ACTIVE
+S0014  | Salix alba             | ACTIVE
+S0015  | Tilia cordata          | ACTIVE
+
+Verifica dei log
+Species code | Scientific name       | Creation logs
+-------------|-----------------------|--------------
+S0001  | Abies alba             | 1
+S0002  | Acer pseudoplatanus    | 1
+S0003  | Alnus glutinosa        | 1
+S0004  | Betula pendula         | 1
+S0005  | Castanea sativa        | 1
+S0006  | Fagus sylvatica        | 1
+S0007  | Fraxinus excelsior     | 1
+S0008  | Pinus sylvestris       | 1
+S0009  | Populus alba           | 1
+S0010  | Populus nigra          | 1
+S0011  | Quercus petraea        | 1
+S0012  | Quercus robur          | 1
+S0013  | Robinia pseudoacacia   | 1
+S0014  | Salix alba             | 1
+S0015  | Tilia cordata          | 1
+
+Nota sul rilascio del catalogo di piante
+La pull request relativa al caricamento iniziale delle 702 piante è stata caricata su GitHub, secondo conferma dell’utente. Essa è distinta da questa evidenza, che documenta la creazione e attivazione delle 15 specie.
+
+Nota di pubblicazione
+Le specie sono attive e possono essere assegnate alle piante. L’attivazione non ha pubblicato automaticamente le piante; la pubblicazione delle singole piante resta un’operazione separata e soggetta alle regole applicative.
