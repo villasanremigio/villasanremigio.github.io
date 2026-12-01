@@ -1,0 +1,81 @@
+EVIDENZA DEL CARICAMENTO INIZIALE DELLE PIANTE
+
+Data: 2026-12-01
+Ambiente: Produzione — Supabase, progetto Villa San Remigio Catalogue
+Riferimento progetto Supabase: zxhrtrzcilyhpdwurkzy
+
+Obiettivo del test:
+Verificare il caricamento iniziale di 702 piante come bozze private, con codici e URL QR corretti, attribuzione all’amministratore e registrazione degli eventi di audit.
+
+Risultato atteso:
+- 702 piante con codici univoci da P0001 a P0702.
+- Tutte con stato DRAFT e is_public = false.
+- Tutte attribuite all’amministratore 00bc5841-4bdc-40b6-bea0-b199baa06718.
+- URL QR corrispondente al codice di ciascuna pianta.
+- 702 eventi CREATE nella tabella logs, associati all’amministratore.
+- Nessun URL errato.
+
+SQL di caricamento eseguito:
+BEGIN;
+
+SET LOCAL request.jwt.claim.sub =
+  '00bc5841-4bdc-40b6-bea0-b199baa06718';
+SET LOCAL request.jwt.claims =
+  '{"sub":"00bc5841-4bdc-40b6-bea0-b199baa06718","role":"authenticated"}';
+SET LOCAL ROLE authenticated;
+
+INSERT INTO public.plants (
+  plant_code,
+  qr_url,
+  publication_status,
+  is_public
+)
+SELECT
+  'P' || lpad(n::text, 4, '0'),
+  'https://villasanremigio.github.io/p/P'
+    || lpad(n::text, 4, '0') || '/',
+  'DRAFT'::public.publication_status,
+  false
+FROM generate_series(1, 702) AS n;
+
+COMMIT;
+
+SQL di verifica eseguito:
+SELECT
+  count(*) AS total_plants,
+  count(DISTINCT plant_code) AS unique_codes,
+  min(plant_code) AS first_code,
+  max(plant_code) AS last_code,
+  count(*) FILTER (
+    WHERE publication_status = 'DRAFT' AND is_public = false
+  ) AS drafts_not_public,
+  count(*) FILTER (
+    WHERE created_by = '00bc5841-4bdc-40b6-bea0-b199baa06718'
+  ) AS attributed_to_admin,
+  count(*) FILTER (
+    WHERE qr_url <>
+      'https://villasanremigio.github.io/p/' || plant_code || '/'
+  ) AS incorrect_urls
+FROM public.plants
+WHERE plant_code BETWEEN 'P0001' AND 'P0702';
+
+SELECT count(*) AS admin_create_logs
+FROM public.logs l
+JOIN public.plants p ON p.plant_id = l.record_id
+WHERE l.entity_type = 'PLANT'
+  AND l.action = 'CREATE'
+  AND l.changed_by = '00bc5841-4bdc-40b6-bea0-b199baa06718'
+  AND p.plant_code BETWEEN 'P0001' AND 'P0702';
+
+Risultati ottenuti:
+- total_plants: 702
+- unique_codes: 702
+- first_code: P0001
+- last_code: P0702
+- drafts_not_public: 702
+- attributed_to_admin: 702
+- incorrect_urls: 0
+- admin_create_logs: 702
+
+Conclusione:
+I risultati corrispondono a quelli attesi. Le 702 piante sono state create in produzione come bozze private e attribuite all’amministratore. I codici, gli URL e gli eventi di audit corrispondono ai valori previsti.
