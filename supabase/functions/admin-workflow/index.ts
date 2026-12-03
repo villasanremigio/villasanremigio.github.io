@@ -40,10 +40,16 @@ async function requireAdmin(request: Request) {
   if (!token) throw new Error('Admin authentication required.');
   const { data: { user }, error } = await service.auth.getUser(token);
   if (error || !user) throw new Error('Admin authentication required.');
-  // Read the caller's profile with the server-only service client so an RLS
-  // policy cannot make an existing admin look like a missing profile. The
-  // authorization decision still uses the verified user's own profile.
-  const { data: profile, error: profileError } = await service.from('profiles')
+  // Use the caller's public API key and verified access token for this lookup.
+  // This avoids relying on server-key RLS bypass behavior and keeps profile
+  // access subject to the database's authenticated-user policy.
+  const apiKey = request.headers.get('apikey') || Deno.env.get('SUPABASE_ANON_KEY');
+  if (!apiKey) throw new Error('Supabase public API key is unavailable for profile verification.');
+  const caller = createClient(supabaseUrl, apiKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } }
+  });
+  const { data: profile, error: profileError } = await caller.from('profiles')
     .select('user_id,first_name,last_name,email,role,user_status')
     .eq('user_id', user.id).maybeSingle();
   if (profileError) throw new Error(`Unable to read the signed-in profile: ${profileError.message}`);
