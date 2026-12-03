@@ -82,6 +82,8 @@ const section = (title, items, extra = '') => {
 // of the body. Replace only the visual shell so those assets remain attached.
 const renderPublicPage = markup => {
   document.body.className = 'public-page';
+  const stylesheet = document.querySelector('link[href="../../public.css"]');
+  if (stylesheet && stylesheet.parentElement !== document.head) document.head.append(stylesheet);
   const shell = document.querySelector('.container');
   if (shell) shell.outerHTML = markup;
   else document.body.insertAdjacentHTML('afterbegin', markup);
