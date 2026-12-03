@@ -45,6 +45,18 @@ async function requireAdmin(request: Request) {
   return profile;
 }
 
+async function findAuthUserByEmail(email: string) {
+  const perPage = 100;
+  for (let page = 1; page <= 100; page++) {
+    const { data, error } = await service.auth.admin.listUsers({ page, perPage });
+    if (error) throw new Error(`Impossibile verificare l’account email in Supabase Auth: ${error.message}`);
+    const match = data.users.find(user => user.email?.trim().toLowerCase() === email);
+    if (match) return match;
+    if (data.users.length < perPage) return null;
+  }
+  throw new Error('Impossibile completare la ricerca degli account Auth. Controlla gli utenti nel progetto Supabase.');
+}
+
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');
   if (request.method === 'OPTIONS') return new Response('ok', { headers: headersFor(origin) });
@@ -99,13 +111,44 @@ Deno.serve(async request => {
       const { data: existingProfile, error: profileLookupError } = await service.from('profiles').select('user_id').eq('email', email).maybeSingle();
       if (profileLookupError) return json(origin, { error: 'Impossibile verificare l’email nel registro utenti.' }, 500);
       if (existingProfile) return json(origin, { error: 'Questa email è già associata a un utente.' }, 409);
+      const existingAuthUser = await findAuthUserByEmail(email);
+      const linkType = existingAuthUser ? 'recovery' : 'invite';
+      if (existingAuthUser) {
+        const { error } = await service.auth.admin.updateUserById(existingAuthUser.id, {
+          user_metadata: { ...existingAuthUser.user_metadata, first_name: firstName, last_name: lastName }
+        });
+        if (error) return json(origin, { error: `L’account Auth esiste già ma non è possibile aggiornarne i dati: ${error.message}` }, 400);
+      }
+
       const { data, error } = await service.auth.admin.generateLink({
-        type: 'invite', email,
+        type: linkType,
+        email,
         options: { data: { first_name: firstName, last_name: lastName }, redirectTo: `${siteUrl}/admin/reset-password.html` }
       });
-      if (error || !data?.user || !data?.properties?.action_link) return json(origin, { error: error?.message || 'Impossibile creare il link di invito.' }, 400);
-      const emailSent = await sendMail([email], 'Invito al catalogo botanico — Villa San Remigio', `<p>Ciao ${html(firstName)} ${html(lastName)},</p><p>Sei stato invitato al catalogo botanico di Villa San Remigio.</p><p><a href="${html(data.properties.action_link)}">Accetta l’invito e imposta la password</a></p><p>Ruolo assegnato: ${role === 'ADMIN' ? 'Admin' : 'Editor'}.</p>`);
-      return json(origin, { ok: true, user_id: data.user.id, email, first_name: firstName, last_name: lastName, role, email_sent: emailSent, action_link: emailSent ? null : data.properties.action_link, invited_by: admin.user_id });
+      if (error || !data?.user || !data?.properties?.action_link) {
+        const detail = error?.message || 'Supabase non ha restituito un link valido.';
+        return json(origin, { error: `Impossibile preparare il link per ${email}: ${detail}` }, 400);
+      }
+
+      const displayRole = role === 'ADMIN' ? 'Admin' : 'Editor';
+      const emailSent = await sendMail(
+        [email],
+        existingAuthUser ? 'Imposta una nuova password — Villa San Remigio' : 'Invito al catalogo botanico — Villa San Remigio',
+        `<p>Ciao ${html(firstName)} ${html(lastName)},</p><p>${existingAuthUser ? 'Il tuo accesso al catalogo botanico di Villa San Remigio è stato predisposto.' : 'Sei stato invitato al catalogo botanico di Villa San Remigio.'}</p><p><a href="${html(data.properties.action_link)}">${existingAuthUser ? 'Imposta la password' : 'Accetta l’invito e imposta la password'}</a></p><p>Ruolo assegnato: ${displayRole}.</p>`
+      );
+      return json(origin, {
+        ok: true,
+        user_id: data.user.id,
+        email,
+        first_name: firstName,
+        last_name: lastName,
+        role,
+        profile_created: false,
+        link_type: linkType,
+        email_sent: emailSent,
+        action_link: emailSent ? null : data.properties.action_link,
+        invited_by: admin.user_id
+      });
     }
 
     if (body.action === 'send-recovery') {
