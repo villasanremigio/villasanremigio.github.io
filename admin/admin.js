@@ -65,6 +65,16 @@ function setBusy(button, busy, text = 'Salvataggio…') {
   else { button.disabled = false; button.innerHTML = button.dataset.originalText || button.innerHTML; }
 }
 function fail(error) { console.error(error); toast(error?.message || 'Operazione non riuscita.', true); }
+async function functionError(error) {
+  const response = error?.context;
+  if (response && typeof response.clone === 'function') {
+    try {
+      const body = await response.clone().json();
+      if (body?.error) return new Error(body.error);
+    } catch { /* fall back to the Functions client message */ }
+  }
+  return new Error(error?.message || 'Impossibile completare l’operazione. Riprova o controlla il deployment della funzione Supabase.');
+}
 
 async function connectAndLogin(event) {
   event.preventDefault();
@@ -307,10 +317,84 @@ function openProfileForm(id) {
   });
 }
 function openNewProfileForm(request = null) {
-  const body = `<form id="profile-form"><div class="modal-body"><p>Supabase preparerà il link di invito. Senza mittente configurato, potrai copiarlo e inviarlo manualmente da Gmail.</p><div class="form-grid"><div class="field"><label>Nome<input name="first_name" required value="${escapeHtml(request?.first_name||'')}"></label></div><div class="field"><label>Cognome<input name="last_name" required value="${escapeHtml(request?.last_name||'')}"></label></div><div class="field full-row"><label>Email<input name="email" type="email" required value="${escapeHtml(request?.requester_email||request?.email||'')}"></label></div><div class="field"><label>Ruolo<select name="role"><option value="EDITOR">Editor</option><option value="ADMIN">Admin</option></select></label></div></div></div></form>`;
-  openModal('Invita un utente', 'NUOVO UTENTE', body, 'Invia invito');
+  const body = `<form id="profile-form"><div class="modal-body"><p>Verrà creato il profilo e preparato un link Supabase per impostare la password. Se non è configurato l’invio automatico, potrai copiare il link e inviarlo dal tuo Gmail.</p><div class="form-grid"><div class="field"><label>Nome<input name="first_name" required value="${escapeHtml(request?.first_name||'')}"></label></div><div class="field"><label>Cognome<input name="last_name" required value="${escapeHtml(request?.last_name||'')}"></label></div><div class="field full-row"><label>Email<input name="email" type="email" required value="${escapeHtml(request?.requester_email||request?.email||'')}"></label></div><div class="field"><label>Ruolo<select name="role"><option value="EDITOR">Editor</option><option value="ADMIN">Admin</option></select></label></div></div></div></form>`;
+  openModal('Crea un utente', 'NUOVO UTENTE', body, 'Crea e prepara link');
   $('.modal-save', modalRoot).setAttribute('form', 'profile-form');
-  $('#profile-form').addEventListener('submit', async event => { event.preventDefault(); const button=$('.modal-save',modalRoot); setBusy(button,true,'Preparazione…'); const values=Object.fromEntries(new FormData(event.currentTarget)); values.email=values.email.trim().toLowerCase(); try { if(profiles.some(profile=>profile.email.toLowerCase()===values.email))throw new Error('Questa email è già associata a un utente.');const {data,error}=await client.functions.invoke('admin-workflow',{body:{action:'invite-user',...values}}); if(error)throw error; if(data?.error)throw new Error(data.error); const {error:insertError}=await client.from('profiles').insert({user_id:data.user_id,email:values.email,first_name:values.first_name,last_name:values.last_name,role:values.role,user_status:'ACTIVE'}); if(insertError)throw new Error(insertError.code==='23505'?'Questa email è già associata a un utente.':insertError.message); if(request)await client.from('access_requests').update({request_status:'COMPLETED',handled_at:new Date().toISOString(),handled_by:currentUser.id}).eq('request_id',request.request_id); closeModal(); await loadData(); renderTeam(); if(data.action_link)openActionLinkModal('Invito pronto',values.email,data.action_link,'Incolla questo link in un messaggio Gmail e invialo all’indirizzo indicato. Il link consente di impostare la password.');else toast('Invito inviato via email.'); } catch(error) { $('.modal-error',modalRoot).textContent=error.message; } finally { setBusy(button,false); } });
+  $('#profile-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $('.modal-save', modalRoot);
+    setBusy(button, true, 'Preparazione…');
+    $('.modal-error', modalRoot).textContent = '';
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    values.email = values.email.trim().toLowerCase();
+    let response;
+    let requestError = null;
+    try {
+      if (profiles.some(profile => profile.email.toLowerCase() === values.email)) {
+        throw new Error('Questa email è già associata a un utente. Apri il profilo esistente per preparare un link di recupero.');
+      }
+      const { data, error } = await client.functions.invoke('admin-workflow', {
+        body: { action: 'invite-user', ...values }
+      });
+      if (error) throw await functionError(error);
+      if (data?.error) throw new Error(data.error);
+      if (!data?.user_id) throw new Error('Supabase ha risposto senza un ID utente. Riprova e, se continua, controlla il deployment di admin-workflow.');
+      response = data;
+
+      if (!data.profile_created) {
+        const { error: insertError } = await client.from('profiles').insert({
+          user_id: data.user_id,
+          email: values.email,
+          first_name: values.first_name,
+          last_name: values.last_name,
+          role: values.role,
+          user_status: 'ACTIVE'
+        });
+        if (insertError) {
+          if (insertError.code === '23505') {
+            const { data: existingUserProfile, error: profileError } = await client.from('profiles').select('user_id').eq('user_id', data.user_id).maybeSingle();
+            if (profileError || !existingUserProfile) throw new Error('Questa email è già associata a un altro profilo o il profilo non è stato completato. Aggiorna la pagina e controlla la sezione Utenti.');
+          } else {
+            throw new Error(`Account Auth creato, ma non è stato possibile salvare il profilo: ${insertError.message}`);
+          }
+        }
+      }
+
+      if (request) {
+        const result = await client.from('access_requests').update({
+          request_status: 'COMPLETED',
+          handled_at: new Date().toISOString(),
+          handled_by: currentUser.id
+        }).eq('request_id', request.request_id);
+        requestError = result.error;
+      }
+
+      closeModal();
+      try { await loadData(); renderTeam(); }
+      catch (refreshError) { console.error(refreshError); toast('Utente creato. Aggiorna la pagina per ricaricare l’elenco.', true); }
+
+      if (response.action_link) {
+        const isRecovery = response.link_type === 'recovery';
+        openActionLinkModal(
+          isRecovery ? 'Link per impostare la password' : 'Invito pronto',
+          values.email,
+          response.action_link,
+          isRecovery
+            ? 'Questo account esiste già in Supabase Auth. Copia il link di recupero e invialo all’utente: potrà impostare la password per il profilo appena creato.'
+            : 'Copia il link di invito e invialo all’utente. Lo aprirà per confermare l’indirizzo email e impostare la password iniziale.'
+        );
+      } else if (response.email_sent) {
+        toast('Invito inviato via email.');
+      } else {
+        toast('Utente creato, ma Supabase non ha restituito un link da mostrare. Controlla la funzione admin-workflow.', true);
+      }
+      if (requestError) toast('Utente creato; la richiesta resta da completare nella sezione Richieste.', true);
+    } catch (error) {
+      $('.modal-error', modalRoot).textContent = error.message || 'Impossibile creare l’utente.';
+    } finally {
+      setBusy(button, false);
+    }
+  });
 }
 function openActionLinkModal(title,email,link,instructions){openModal(title,'LINK SUPABASE',`<div class="modal-body"><p>${escapeHtml(instructions)}</p><p><strong>Destinatario:</strong> ${escapeHtml(email)}</p><div class="field full-row"><label for="action-link-value">Link da copiare</label><textarea id="action-link-value" readonly rows="4">${escapeHtml(link)}</textarea></div><button type="button" class="button secondary" id="copy-action-link">Copia link</button></div>`, 'Chiudi');$('.modal-save',modalRoot).type='button';$('.modal-save',modalRoot).removeAttribute('form');$('.modal-save',modalRoot).addEventListener('click',closeModal);$('#copy-action-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(link);toast('Link copiato. Apri Gmail e incollalo nel messaggio.');}catch{const field=$('#action-link-value');field.select();document.execCommand('copy');toast('Link selezionato e copiato. Apri Gmail per inviarlo.');}});}
 function renderActivity() {

@@ -17,3 +17,5 @@ People without an account can send an access request from the sign-in page. The 
 Each profile email is normalized to lowercase and unique in the database. Public signups are disabled; the first active Admin must be provisioned before sign-in, and subsequent users are invited by an Admin.
 
 The first active administrator must be provisioned in the database before they can sign in. Apply the migrations in `supabase/migrations`, deploy the `admin-workflow` Edge Function, and configure its Supabase secrets before using the live request and invite flow.
+
+When an Admin creates a user, `admin-workflow` checks both `profiles` and Supabase Auth. It creates a new Auth invitation when the address is new; if an Auth identity already exists without a profile, it creates a recovery link so that identity can set its password. The profile is inserted using the authenticated Admin session so database policies and the activity log record the acting Admin. Without a configured email sender, copy the generated link and send it manually.
