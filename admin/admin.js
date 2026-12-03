@@ -230,6 +230,8 @@ function openModal(title, code, body, saveText = 'Salva modifiche') {
   $('.modal-close', modalRoot).addEventListener('click', closeModal); $('.modal-cancel', modalRoot).addEventListener('click', closeModal);
   $('.modal-backdrop', modalRoot).addEventListener('click', event => { if (event.target === event.currentTarget) closeModal(); });
   document.addEventListener('keydown', escapeModal, { once: true });
+  // Put keyboard focus inside the modal so Enter/Tab work predictably for all users.
+  $('.modal input, .modal select, .modal button', modalRoot)?.focus();
 }
 function escapeModal(event) { if (event.key === 'Escape') closeModal(); }
 function closeModal() { modalRoot.innerHTML = ''; }
@@ -320,9 +322,20 @@ function openNewProfileForm(request = null) {
   const body = `<form id="profile-form"><div class="modal-body"><p>Verrà creato il profilo e preparato un link Supabase per impostare la password. Se non è configurato l’invio automatico, potrai copiare il link e inviarlo dal tuo Gmail.</p><div class="form-grid"><div class="field"><label>Nome<input name="first_name" required value="${escapeHtml(request?.first_name||'')}"></label></div><div class="field"><label>Cognome<input name="last_name" required value="${escapeHtml(request?.last_name||'')}"></label></div><div class="field full-row"><label>Email<input name="email" type="email" required value="${escapeHtml(request?.requester_email||request?.email||'')}"></label></div><div class="field"><label>Ruolo<select name="role"><option value="EDITOR">Editor</option><option value="ADMIN">Admin</option></select></label></div></div></div></form>`;
   openModal('Crea un utente', 'NUOVO UTENTE', body, 'Crea e prepara link');
   $('.modal-save', modalRoot).setAttribute('form', 'profile-form');
-  $('#profile-form').addEventListener('submit', async event => {
+  const inviteForm = $('#profile-form');
+  const inviteButton = $('.modal-save', modalRoot);
+  inviteForm.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+      event.preventDefault();
+      inviteForm.requestSubmit();
+    }
+  });
+  inviteButton.type = 'button';
+  inviteButton.removeAttribute('form');
+  inviteButton.addEventListener('click', () => inviteForm.requestSubmit());
+  inviteForm.addEventListener('submit', async event => {
     event.preventDefault();
-    const button = $('.modal-save', modalRoot);
+    const button = inviteButton;
     setBusy(button, true, 'Preparazione…');
     $('.modal-error', modalRoot).textContent = '';
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -353,9 +366,9 @@ function openNewProfileForm(request = null) {
         if (insertError) {
           if (insertError.code === '23505') {
             const { data: existingUserProfile, error: profileError } = await client.from('profiles').select('user_id').eq('user_id', data.user_id).maybeSingle();
-            if (profileError || !existingUserProfile) throw new Error('Questa email è già associata a un altro profilo o il profilo non è stato completato. Aggiorna la pagina e controlla la sezione Utenti.');
+            if (profileError || !existingUserProfile) throw new Error('Supabase ha creato l’account ma il profilo non è stato salvato. Dettaglio: ' + insertError.message);
           } else {
-            throw new Error(`Account Auth creato, ma non è stato possibile salvare il profilo: ${insertError.message}`);
+            throw new Error(`Supabase ha preparato l’account, ma non ha salvato il profilo: ${insertError.message}. Non ripetere subito la creazione: controlla se l’utente appare nell’elenco e, se necessario, usa “Copia link di recupero”.`);
           }
         }
       }
@@ -390,13 +403,15 @@ function openNewProfileForm(request = null) {
       }
       if (requestError) toast('Utente creato; la richiesta resta da completare nella sezione Richieste.', true);
     } catch (error) {
-      $('.modal-error', modalRoot).textContent = error.message || 'Impossibile creare l’utente.';
+      const errorMessage = error.message || 'Impossibile creare l’utente.';
+      $('.modal-error', modalRoot).textContent = errorMessage;
+      $('.modal-error', modalRoot).scrollIntoView({ block: 'nearest' });
     } finally {
       setBusy(button, false);
     }
   });
 }
-function openActionLinkModal(title,email,link,instructions){openModal(title,'LINK SUPABASE',`<div class="modal-body"><p>${escapeHtml(instructions)}</p><p><strong>Destinatario:</strong> ${escapeHtml(email)}</p><div class="field full-row"><label for="action-link-value">Link da copiare</label><textarea id="action-link-value" readonly rows="4">${escapeHtml(link)}</textarea></div><button type="button" class="button secondary" id="copy-action-link">Copia link</button></div>`, 'Chiudi');$('.modal-save',modalRoot).type='button';$('.modal-save',modalRoot).removeAttribute('form');$('.modal-save',modalRoot).addEventListener('click',closeModal);$('#copy-action-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(link);toast('Link copiato. Apri Gmail e incollalo nel messaggio.');}catch{const field=$('#action-link-value');field.select();document.execCommand('copy');toast('Link selezionato e copiato. Apri Gmail per inviarlo.');}});}
+function openActionLinkModal(title,email,link,instructions){openModal(title,'LINK SUPABASE',`<div class="modal-body"><p>${escapeHtml(instructions)}</p><p><strong>Destinatario:</strong> ${escapeHtml(email)}</p><div class="field full-row"><label for="action-link-value">Link da copiare</label><textarea id="action-link-value" readonly rows="4">${escapeHtml(link)}</textarea></div><button type="button" class="button secondary" id="copy-action-link">Copia link</button><p class="help" id="copy-link-help">Se la copia automatica viene bloccata dal browser, seleziona il testo del link qui sopra e premi Ctrl+C.</p></div>`, 'Chiudi');$('.modal-save',modalRoot).type='button';$('.modal-save',modalRoot).removeAttribute('form');$('.modal-save',modalRoot).addEventListener('click',closeModal);$('#copy-action-link').addEventListener('click',async()=>{const field=$('#action-link-value');field.focus();field.select();field.setSelectionRange(0,field.value.length);try{await navigator.clipboard.writeText(link);toast('Link copiato. Apri Gmail e incollalo nel messaggio.');}catch{try{if(document.execCommand('copy'))toast('Link copiato. Apri Gmail e incollalo nel messaggio.');else toast('Il link è selezionato: premi Ctrl+C per copiarlo.',true);}catch{toast('Il link è selezionato: premi Ctrl+C per copiarlo.',true);}}});}
 function renderActivity() {
   if (currentProfile.role !== 'ADMIN') return go('overview');
   pageContent.innerHTML = `${heading('TRASPARENZA DEL CATALOGO', 'Registro attività', 'Cronologia delle modifiche apportate al catalogo e agli accessi.')}<div class="toolbar"><input id="group-filter" type="search" placeholder="Filtra per change group ID" aria-label="Filtra per change group ID"><select id="entity-filter"><option value="ALL">Tutte le entità</option><option value="PLANT">Piante</option><option value="SPECIES">Specie</option><option value="USER">Utenti</option></select><select id="action-filter"><option value="ALL">Tutte le azioni</option><option value="CREATE">Creazione</option><option value="UPDATE">Modifica</option><option value="ROLE_CHANGE">Cambio ruolo</option></select><span class="result-count" id="result-count"></span></div><div id="activity-panel"></div>`;
