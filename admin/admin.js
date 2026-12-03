@@ -292,7 +292,7 @@ function renderTeam() {
   const notifications=pendingCount?`<div class="notice" style="margin:0 0 20px"><strong>${pendingCount} ${pendingCount===1?'richiesta in attesa':'richieste in attesa'}</strong> · accesso o recupero password. <button class="button secondary small" data-open-requests>Esamina richieste</button></div>`:'';
   pageContent.innerHTML = `${heading('ACCESSI ALLA CONSOLE', 'Utenti', 'Gestisci ruoli e accessi degli utenti.', '<button class="button primary" data-add-profile>＋ Invita utente</button>')}${notifications}<div class="toolbar"><div class="search-wrap"><input id="record-search" type="search" placeholder="Cerca per nome o email…" aria-label="Cerca utenti"></div><span class="result-count" id="result-count"></span></div><div id="records-table"></div>`;
   $('#record-search').addEventListener('input', event => { pageSearch = event.target.value; renderTeamRows(); });
-  $('[data-add-profile]').addEventListener('click', () => openInviteForm());
+  $('[data-add-profile]').addEventListener('click', () => openNewProfileForm());
   $('[data-open-requests]')?.addEventListener('click',()=>go('requests'));
   renderTeamRows();
 }
