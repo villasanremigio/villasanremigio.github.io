@@ -78,15 +78,22 @@ const section = (title, items, extra = '') => {
   if (!visible && !extra) return '';
   return `<section class="detail-section"><h2>${escapeHtml(title)}</h2>${visible ? `<dl class="detail-grid">${visible}</dl>` : ''}${extra}</section>`;
 };
+// Plant QR templates keep their shared stylesheet and boot scripts at the end
+// of the body. Replace only the visual shell so those assets remain attached.
+const renderPublicPage = markup => {
+  document.body.className = 'public-page';
+  const shell = document.querySelector('.container');
+  if (shell) shell.outerHTML = markup;
+  else document.body.insertAdjacentHTML('afterbegin', markup);
+};
 
 function renderPlantPage(plants, species) {
   const codeElement = $('.plant-code');
   const code = codeElement?.textContent.trim().toUpperCase();
   const plant = plants.find(item => item.plant_code === code);
   document.title = `${code || 'Pianta'} · Villa San Remigio`;
-  document.body.className = 'public-page';
   if (!plant) {
-    document.body.innerHTML = `<main class="detail-shell"><nav class="detail-nav"><a href="../../">← Home</a><a href="../../catalogo/">☷ Elenco piante</a></nav><section class="public-message"><h1>Scheda non disponibile</h1><p>Questa pianta non è pubblicata o non è visibile al pubblico.</p><a class="public-button secondary" href="../../catalogo/">Consulta il catalogo</a></section></main>`;
+    renderPublicPage(`<main class="detail-shell"><nav class="detail-nav"><a href="../../">Home</a><a href="../../catalogo/">Tutte le piante</a></nav><section class="public-message"><h1>Scheda non disponibile</h1><p>Questa pianta non è pubblicata o non è visibile al pubblico.</p><a class="public-button secondary" href="../../catalogo/">Consulta il catalogo</a></section></main>`);
     return;
   }
   const taxon = species.find(item => item.species_id === plant.species_id);
@@ -116,14 +123,14 @@ function renderPlantPage(plants, species) {
     field('Fonte conservazione', taxon.conservation_source),
     field('Approfondimento botanico', taxon.acta_plantarum_url, { href: taxon.acta_plantarum_url })
   ] : [];
-  document.body.innerHTML = `<main class="detail-shell">
+  renderPublicPage(`<main class="detail-shell">
     <nav class="detail-nav" aria-label="Navigazione"><a href="../../">Home</a><a class="back-to-catalog" href="../../catalogo/" aria-label="Torna all’elenco delle piante">Tutte le piante <span aria-hidden="true">☰</span></a></nav>
     <article class="plant-detail"><header class="detail-heading"><p class="eyebrow">VILLA SAN REMIGIO · SCHEDA BOTANICA</p><p class="detail-taxonomy">${taxon?.family_name ? `<span>${escapeHtml(taxon.family_name)}</span><span aria-hidden="true">›</span>` : ''}${taxon?.genus_name ? `<span><i>${escapeHtml(taxon.genus_name)}</i></span>` : ''}</p><h1>${escapeHtml(commonName || speciesName)}</h1><p class="detail-common"><i>${escapeHtml(speciesName)}</i>${taxon?.scientific_author ? ` <span>${escapeHtml(taxon.scientific_author)}</span>` : ''}</p><span class="detail-code">Esemplare ${escapeHtml(plant.plant_code)}</span></header>
     ${plant.description ? `<section class="detail-section"><h2>Descrizione dell’esemplare</h2><div class="detail-description">${escapeHtml(plant.description)}</div></section>` : ''}
     ${section('Dati dell’esemplare', plantFacts)}
     ${taxon ? `<section class="detail-section"><p class="eyebrow">LA SPECIE</p><h2>Identità botanica</h2><dl class="detail-grid">${taxonFacts.filter(Boolean).join('')}</dl>${taxon.description_it ? block('Descrizione', taxon.description_it) : ''}${block('Etimologia', taxon.etymology)}${block('Habitat', taxon.habitat)}${block('Distribuzione', taxon.distribution_area)}${block('Usi', taxon.uses)}</section>` : ''}
     </article><p class="home-footer">Villa San Remigio · Catalogo botanico</p>
-  </main>`;
+  </main>`);
 }
 
 async function start() {
@@ -136,8 +143,7 @@ async function start() {
     if (catalogStatus) { catalogStatus.hidden = false; catalogStatus.classList.add('error'); catalogStatus.textContent = error.message; }
     else if ($('.plant-code')) {
       const code = $('.plant-code').textContent.trim();
-      document.body.className = 'public-page';
-      document.body.innerHTML = `<main class="detail-shell"><nav class="detail-nav"><a href="../../">← Home</a><a href="../../catalogo/">☷ Elenco piante</a></nav><section class="public-message error"><h1>Scheda non disponibile</h1><p>Non è stato possibile caricare i dati di ${escapeHtml(code)}. Controlla la connessione e riprova.</p></section></main>`;
+      renderPublicPage(`<main class="detail-shell"><nav class="detail-nav"><a href="../../">Home</a><a href="../../catalogo/">Tutte le piante</a></nav><section class="public-message error"><h1>Scheda non disponibile</h1><p>Non è stato possibile caricare i dati di ${escapeHtml(code)}. Controlla la connessione e riprova.</p></section></main>`);
     }
   }
 }
