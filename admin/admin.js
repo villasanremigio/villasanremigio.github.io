@@ -18,10 +18,9 @@ let plants = [];
 let species = [];
 let profiles = [];
 let logs = [];
-let accessRequests = [];
 let pageSearch = '';
 let pageFilter = 'ALL';
-const pageNames = { overview: 'Panoramica', plants: 'Piante', species: 'Specie', team: 'Utenti', requests: 'Richieste', activity: 'Registro attività' };
+const pageNames = { overview: 'Panoramica', plants: 'Piante', species: 'Specie', team: 'Utenti', activity: 'Registro attività' };
 
 const plantFields = [
   { name: 'species_id', title: 'Specie associata', type: 'select', options: () => species.map(item => [item.species_id, `${item.scientific_name} · ${item.species_code}${item.species_status === 'INACTIVE' ? ' · inattiva' : ''}`]), full: true },
@@ -109,19 +108,15 @@ async function startApp() {
   $('#user-name').textContent = fullName || profile.email; $('#user-role').textContent = label(profile.role); $('#user-avatar').textContent = `${profile.first_name?.[0] || ''}${profile.last_name?.[0] || ''}`.toUpperCase() || 'V';
   $$('.admin-only').forEach(item => item.hidden = profile.role !== 'ADMIN');
   await loadData(); renderPage();
-  const pendingRequests=accessRequests.filter(request=>request.request_status==='PENDING').length;
-  if(profile.role==='ADMIN'&&pendingRequests)toast(`${pendingRequests} ${pendingRequests===1?'richiesta in attesa':'richieste in attesa'} da esaminare.`);
 }
 
 async function loadData() {
-  const requests = [client.from('plants').select('*').order('plant_code'), client.from('species').select('*').order('scientific_name')];
-  if (currentProfile?.role === 'ADMIN') requests.push(client.from('profiles').select('*').order('last_name'), client.from('logs').select('*').order('changed_at', { ascending: false }).limit(500), client.from('access_requests').select('*').order('created_at', { ascending: false }).limit(500));
-  const results = await Promise.all(requests);
+  const queries = [client.from('plants').select('*').order('plant_code'), client.from('species').select('*').order('scientific_name')];
+  if (currentProfile?.role === 'ADMIN') queries.push(client.from('profiles').select('*').order('last_name'), client.from('logs').select('*').order('changed_at', { ascending: false }).limit(500));
+  const results = await Promise.all(queries);
   results.forEach(result => { if (result.error) throw result.error; });
-  plants = results[0].data || []; species = results[1].data || []; profiles = results[2]?.data || []; logs = results[3]?.data || []; accessRequests = results[4]?.data || [];
+  plants = results[0].data || []; species = results[1].data || []; profiles = results[2]?.data || []; logs = results[3]?.data || [];
   $('#plant-nav-count').textContent = plants.length; $('#species-nav-count').textContent = species.length;
-  const pendingCount = accessRequests.filter(request => request.request_status === 'PENDING').length;
-  if ($('#request-nav-count')) $('#request-nav-count').textContent = pendingCount;
 }
 
 function go(page) {
@@ -133,7 +128,7 @@ function go(page) {
 }
 function renderPage() {
   if (!pageContent) return;
-  ({ overview: renderOverview, plants: renderPlants, species: renderSpecies, team: renderTeam, requests: renderRequests, activity: renderActivity }[currentPage] || renderOverview)();
+  ({ overview: renderOverview, plants: renderPlants, species: renderSpecies, team: renderTeam, activity: renderActivity }[currentPage] || renderOverview)();
 }
 function heading(kicker, title, description, actions = '') {
   return `<div class="page-heading"><div><div class="kicker">${kicker}</div><h1>${title}</h1><p>${description}</p></div><div class="heading-actions">${actions}</div></div>`;
@@ -288,12 +283,9 @@ async function saveRecord(event, type, record, code, fields) {
 
 function renderTeam() {
   if (currentProfile.role !== 'ADMIN') return go('overview');
-  const pendingCount=accessRequests.filter(r=>r.request_status==='PENDING').length;
-  const notifications=pendingCount?`<div class="notice" style="margin:0 0 20px"><strong>${pendingCount} ${pendingCount===1?'richiesta in attesa':'richieste in attesa'}</strong> · accesso o recupero password. <button class="button secondary small" data-open-requests>Esamina richieste</button></div>`:'';
-  pageContent.innerHTML = `${heading('ACCESSI ALLA CONSOLE', 'Utenti', 'Gestisci ruoli e accessi degli utenti.', '<button class="button primary" data-add-profile>＋ Invita utente</button>')}${notifications}<div class="toolbar"><div class="search-wrap"><input id="record-search" type="search" placeholder="Cerca per nome o email…" aria-label="Cerca utenti"></div><span class="result-count" id="result-count"></span></div><div id="records-table"></div>`;
+  pageContent.innerHTML = `${heading('ACCESSI ALLA CONSOLE', 'Utenti', 'Gestisci ruoli e accessi degli utenti.', '<button class="button primary" data-add-profile>＋ Invita utente</button>')}<div class="toolbar"><div class="search-wrap"><input id="record-search" type="search" placeholder="Cerca per nome o email…" aria-label="Cerca utenti"></div><span class="result-count" id="result-count"></span></div><div id="records-table"></div>`;
   $('#record-search').addEventListener('input', event => { pageSearch = event.target.value; renderTeamRows(); });
   $('[data-add-profile]').addEventListener('click', () => openNewProfileForm());
-  $('[data-open-requests]')?.addEventListener('click',()=>go('requests'));
   renderTeamRows();
 }
 function renderTeamRows() {
@@ -318,8 +310,8 @@ function openProfileForm(id) {
     finally { setBusy(button, false); }
   });
 }
-function openNewProfileForm(request = null) {
-  const body = `<form id="profile-form"><div class="modal-body"><p>Verrà creato il profilo e preparato un link Supabase per impostare la password. Se non è configurato l’invio automatico, potrai copiare il link e inviarlo dal tuo Gmail.</p><div class="form-grid"><div class="field"><label>Nome<input name="first_name" required value="${escapeHtml(request?.first_name||'')}"></label></div><div class="field"><label>Cognome<input name="last_name" required value="${escapeHtml(request?.last_name||'')}"></label></div><div class="field full-row"><label>Email<input name="email" type="email" required value="${escapeHtml(request?.requester_email||request?.email||'')}"></label></div><div class="field"><label>Ruolo<select name="role"><option value="EDITOR">Editor</option><option value="ADMIN">Admin</option></select></label></div></div></div></form>`;
+function openNewProfileForm() {
+  const body = `<form id="profile-form"><div class="modal-body"><p>Verrà creato il profilo e preparato un link Supabase per impostare la password. Se non è configurato l’invio automatico, potrai copiare il link e inviarlo dal tuo Gmail.</p><div class="form-grid"><div class="field"><label>Nome<input name="first_name" required></label></div><div class="field"><label>Cognome<input name="last_name" required></label></div><div class="field full-row"><label>Email<input name="email" type="email" required></label></div><div class="field"><label>Ruolo<select name="role"><option value="EDITOR">Editor</option><option value="ADMIN">Admin</option></select></label></div></div></div></form>`;
   openModal('Crea un utente', 'NUOVO UTENTE', body, 'Crea e prepara link');
   $('.modal-save', modalRoot).setAttribute('form', 'profile-form');
   const inviteForm = $('#profile-form');
@@ -341,7 +333,6 @@ function openNewProfileForm(request = null) {
     const values = Object.fromEntries(new FormData(event.currentTarget));
     values.email = values.email.trim().toLowerCase();
     let response;
-    let requestError = null;
     try {
       if (profiles.some(profile => profile.email.toLowerCase() === values.email)) {
         throw new Error('Questa email è già associata a un utente. Apri il profilo esistente per preparare un link di recupero.');
@@ -373,15 +364,6 @@ function openNewProfileForm(request = null) {
         }
       }
 
-      if (request) {
-        const result = await client.from('access_requests').update({
-          request_status: 'COMPLETED',
-          handled_at: new Date().toISOString(),
-          handled_by: currentUser.id
-        }).eq('request_id', request.request_id);
-        requestError = result.error;
-      }
-
       closeModal();
       try { await loadData(); renderTeam(); }
       catch (refreshError) { console.error(refreshError); toast('Utente creato. Aggiorna la pagina per ricaricare l’elenco.', true); }
@@ -401,7 +383,6 @@ function openNewProfileForm(request = null) {
       } else {
         toast('Utente creato, ma Supabase non ha restituito un link da mostrare. Controlla la funzione admin-workflow.', true);
       }
-      if (requestError) toast('Utente creato; la richiesta resta da completare nella sezione Richieste.', true);
     } catch (error) {
       const errorMessage = error.message || 'Impossibile creare l’utente.';
       $('.modal-error', modalRoot).textContent = errorMessage;
@@ -426,9 +407,6 @@ function renderActivityRows() {
 }
 function openLogDetail(log){if(!log)return;const actor=profiles.find(p=>p.user_id===log.changed_by);const lines=[['Data',new Intl.DateTimeFormat('it-IT',{dateStyle:'full',timeStyle:'short'}).format(new Date(log.changed_at))],['Change group ID',log.change_group_id],['Utente',actor?`${actor.first_name} ${actor.last_name}`:log.changed_by],['Entità',label(log.entity_type)],['Azione',label(log.action)],['Campo',label(log.field_name)],['Valore precedente',log.old_value],['Nuovo valore',log.new_value]];openModal('Dettagli attività','REGISTRO · SOLA LETTURA',`<div class="modal-body"><dl class="detail-list">${lines.map(([k,v])=>`<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v??'—')}</dd></div>`).join('')}</dl></div>`,'Chiudi');$('.modal-save',modalRoot).type='button';$('.modal-save',modalRoot).removeAttribute('form');$('.modal-save',modalRoot).addEventListener('click',closeModal);}
 
-function renderRequests(){if(currentProfile.role!=='ADMIN')return go('overview');pageContent.innerHTML=`${heading('ACCESSI AL CATALOGO','Richieste','Richieste di accesso e recupero password.')}<div class="toolbar"><select id="request-type-filter"><option value="ALL">Tutti i tipi</option><option value="ACCESS">Accesso</option><option value="RECOVERY">Recupero password</option></select><select id="request-status-filter"><option value="PENDING">In attesa</option><option value="ALL">Tutte</option><option value="COMPLETED">Completate</option><option value="DECLINED">Rifiutate</option></select><span class="result-count" id="result-count"></span></div><div id="request-table"></div>`;['request-type-filter','request-status-filter'].forEach(id=>$('#'+id).addEventListener('change',renderRequestRows));renderRequestRows();}
-function renderRequestRows(){const type=$('#request-type-filter').value,status=$('#request-status-filter').value;const rows=accessRequests.filter(r=>(type==='ALL'||r.request_type===type)&&(status==='ALL'||r.request_status===status));$('#result-count').textContent=`${rows.length} richieste`;$('#request-table').innerHTML=rows.length?`<div class="table-card"><div class="table-scroll"><table><thead><tr><th>RICHIEDENTE</th><th>TIPO</th><th>DATA</th><th>MESSAGGIO</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escapeHtml(`${r.first_name||''} ${r.last_name||''}`)}<div class="record-sub">${escapeHtml(r.requester_email)}</div></td><td>${escapeHtml(r.request_type==='ACCESS'?'Accesso':'Recupero password')} · ${escapeHtml(label(r.request_status))}</td><td>${new Intl.DateTimeFormat('it-IT',{dateStyle:'medium'}).format(new Date(r.created_at))}</td><td>${escapeHtml(r.message||'—')}</td><td>${r.request_status==='PENDING'?`${r.request_type==='ACCESS'?`<button class="button primary small" data-invite-request="${r.request_id}">Invita</button>`:`<button class="button primary small" data-recover-request="${r.request_id}">Prepara link</button>`} <button class="button secondary small" data-decline-request="${r.request_id}">Rifiuta</button>`:'—'}</td></tr>`).join('')}</tbody></table></div></div>`:`<div class="table-card empty-state"><strong>Nessuna richiesta</strong></div>`;$$('[data-invite-request]',$('#request-table')).forEach(b=>b.addEventListener('click',()=>openNewProfileForm(accessRequests.find(r=>r.request_id===b.dataset.inviteRequest))));$$('[data-decline-request]',$('#request-table')).forEach(b=>b.addEventListener('click',()=>handleRequestAction('decline-request',b.dataset.declineRequest)));$$('[data-recover-request]',$('#request-table')).forEach(b=>b.addEventListener('click',()=>handleRequestAction('send-recovery',b.dataset.recoverRequest)));}
-async function handleRequestAction(action,id){try{const {data,error}=await client.functions.invoke('admin-workflow',{body:{action,request_id:id}});if(error)throw error;if(data?.error)throw new Error(data.error);await loadData();renderRequests();if(action==='send-recovery'&&data.action_link)openActionLinkModal('Recupero autorizzato',data.email,data.action_link,'Copia il link e invialo manualmente da Gmail al richiedente. Consente di impostare una nuova password.');else toast(action==='send-recovery'?'Link di recupero inviato via email.':'Richiesta rifiutata.');}catch(error){fail(error);}}
 
 $('#login-form').addEventListener('submit', connectAndLogin);
 $('#sign-out').addEventListener('click', async () => { await client.auth.signOut(); client = null; currentUser = null; currentProfile = null; showLogin(); });

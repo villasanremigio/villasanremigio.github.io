@@ -40,8 +40,16 @@ async function requireAdmin(request: Request) {
   if (!token) throw new Error('Admin authentication required.');
   const { data: { user }, error } = await service.auth.getUser(token);
   if (error || !user) throw new Error('Admin authentication required.');
-  const { data: profile, error: profileError } = await service.from('profiles').select('user_id,first_name,last_name,email,role,user_status').eq('user_id', user.id).maybeSingle();
-  if (profileError || !profile || profile.role !== 'ADMIN' || profile.user_status !== 'ACTIVE') throw new Error('Active Admin access is required.');
+  // Read the caller's profile with the server-only service client so an RLS
+  // policy cannot make an existing admin look like a missing profile. The
+  // authorization decision still uses the verified user's own profile.
+  const { data: profile, error: profileError } = await service.from('profiles')
+    .select('user_id,first_name,last_name,email,role,user_status')
+    .eq('user_id', user.id).maybeSingle();
+  if (profileError) throw new Error(`Unable to read the signed-in profile: ${profileError.message}`);
+  if (!profile) throw new Error('The signed-in account has no active profile in the catalogue.');
+  if (profile.role !== 'ADMIN') throw new Error(`Admin role required; current role is ${profile.role}.`);
+  if (profile.user_status !== 'ACTIVE') throw new Error(`Admin profile is ${profile.user_status}; activate it before inviting users.`);
   return profile;
 }
 
@@ -64,33 +72,6 @@ Deno.serve(async request => {
 
   try {
     const body = await request.json();
-
-    if (body.action === 'submit-request') {
-      if (body.website) return json(origin, { ok: true }); // honeypot
-      const requestType = body.request_type === 'RECOVERY' ? 'RECOVERY' : 'ACCESS';
-      const { data: requestId, error } = await service.rpc('submit_access_request', {
-        p_request_type: requestType,
-        p_first_name: String(body.first_name || '').slice(0, 150),
-        p_last_name: String(body.last_name || '').slice(0, 150),
-        p_requester_email: String(body.email || '').trim().toLowerCase().slice(0, 320),
-        p_message: String(body.message || '').slice(0, 1000)
-      });
-      if (error) return json(origin, { error: error.message }, 400);
-      const { data: admins } = await service.from('profiles').select('email').eq('role', 'ADMIN').eq('user_status', 'ACTIVE');
-      const destinations = [...new Set((admins || []).map(admin => admin.email).filter(Boolean))];
-      const firstName = html(String(body.first_name || ''));
-      const lastName = html(String(body.last_name || ''));
-      const email = html(String(body.email || '').trim().toLowerCase());
-      const message = html(String(body.message || '')).replace(/\n/g, '<br>');
-      let notified = false;
-      if (destinations.length && resendKey && fromAddress) {
-        notified = await sendMail(destinations,
-          requestType === 'ACCESS' ? 'Nuova richiesta di accesso' : 'Richiesta di recupero password',
-          `<h2>${requestType === 'ACCESS' ? 'Richiesta di accesso' : 'Richiesta di recupero password'}</h2><p><b>Nome:</b> ${firstName} ${lastName}</p><p><b>Email:</b> ${email}</p><p><b>Dettagli:</b> ${message || '—'}</p><p>Apri la sezione Richieste nella console amministrativa per gestire la richiesta.</p>`
-        );
-      }
-      return json(origin, { ok: true, request_id: requestId, notified });
-    }
 
     const admin = await requireAdmin(request);
 
@@ -149,22 +130,6 @@ Deno.serve(async request => {
         action_link: emailSent ? null : data.properties.action_link,
         invited_by: admin.user_id
       });
-    }
-
-    if (body.action === 'send-recovery') {
-      const { data: accessRequest, error: requestError } = await service.from('access_requests').select('*').eq('request_id', body.request_id).eq('request_type', 'RECOVERY').eq('request_status', 'PENDING').maybeSingle();
-      if (requestError || !accessRequest) return json(origin, { error: 'La richiesta non è più in attesa.' }, 404);
-      const { data, error } = await service.auth.admin.generateLink({ type: 'recovery', email: accessRequest.requester_email, options: { redirectTo: `${siteUrl}/admin/reset-password.html` } });
-      if (error || !data?.properties?.action_link) return json(origin, { error: error?.message || 'Impossibile generare il link di recupero.' }, 400);
-      const emailSent = await sendMail([accessRequest.requester_email], 'Recupero password — Villa San Remigio', `<p>È stato autorizzato il recupero del tuo accesso.</p><p><a href="${html(data.properties.action_link)}">Imposta una nuova password</a></p><p>Se non hai richiesto il recupero, ignora questo messaggio.</p>`);
-      await service.from('access_requests').update({ request_status: 'COMPLETED', handled_at: new Date().toISOString(), handled_by: admin.user_id }).eq('request_id', accessRequest.request_id);
-      return json(origin, { ok: true, email_sent: emailSent, email: accessRequest.requester_email, action_link: emailSent ? null : data.properties.action_link });
-    }
-
-    if (body.action === 'decline-request') {
-      const { error } = await service.from('access_requests').update({ request_status: 'DECLINED', handled_at: new Date().toISOString(), handled_by: admin.user_id }).eq('request_id', body.request_id).eq('request_status', 'PENDING');
-      if (error) return json(origin, { error: error.message }, 400);
-      return json(origin, { ok: true });
     }
 
     return json(origin, { error: 'Unknown action.' }, 400);
