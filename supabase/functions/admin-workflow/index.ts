@@ -40,16 +40,13 @@ async function requireAdmin(request: Request) {
   if (!token) throw new Error('Admin authentication required.');
   const { data: { user }, error } = await service.auth.getUser(token);
   if (error || !user) throw new Error('Admin authentication required.');
-  // Verify privileges through the same user-scoped RLS view as the console.
-  // The service client remains reserved for the privileged Auth operations below.
-  const caller = createClient(supabaseUrl, serviceKey!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } }
-  });
-  const { data: profile, error: profileError } = await caller.from('profiles')
+  // Read the caller's profile with the server-only service client so an RLS
+  // policy cannot make an existing admin look like a missing profile. The
+  // authorization decision still uses the verified user's own profile.
+  const { data: profile, error: profileError } = await service.from('profiles')
     .select('user_id,first_name,last_name,email,role,user_status')
     .eq('user_id', user.id).maybeSingle();
-  if (profileError) throw new Error(`Unable to verify the signed-in profile: ${profileError.message}`);
+  if (profileError) throw new Error(`Unable to read the signed-in profile: ${profileError.message}`);
   if (!profile) throw new Error('The signed-in account has no active profile in the catalogue.');
   if (profile.role !== 'ADMIN') throw new Error(`Admin role required; current role is ${profile.role}.`);
   if (profile.user_status !== 'ACTIVE') throw new Error(`Admin profile is ${profile.user_status}; activate it before inviting users.`);
