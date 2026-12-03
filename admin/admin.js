@@ -343,26 +343,8 @@ function openNewProfileForm() {
       if (error) throw await functionError(error);
       if (data?.error) throw new Error(data.error);
       if (!data?.user_id) throw new Error('Supabase ha risposto senza un ID utente. Riprova e, se continua, controlla il deployment di admin-workflow.');
+      if (!data.profile_created) throw new Error('Supabase ha creato l’account ma non ha confermato il profilo. Aggiorna la lista Utenti prima di riprovare.');
       response = data;
-
-      if (!data.profile_created) {
-        const { error: insertError } = await client.from('profiles').insert({
-          user_id: data.user_id,
-          email: values.email,
-          first_name: values.first_name,
-          last_name: values.last_name,
-          role: values.role,
-          user_status: 'ACTIVE'
-        });
-        if (insertError) {
-          if (insertError.code === '23505') {
-            const { data: existingUserProfile, error: profileError } = await client.from('profiles').select('user_id').eq('user_id', data.user_id).maybeSingle();
-            if (profileError || !existingUserProfile) throw new Error('Supabase ha creato l’account ma il profilo non è stato salvato. Dettaglio: ' + insertError.message);
-          } else {
-            throw new Error(`Supabase ha preparato l’account, ma non ha salvato il profilo: ${insertError.message}. Non ripetere subito la creazione: controlla se l’utente appare nell’elenco e, se necessario, usa “Copia link di recupero”.`);
-          }
-        }
-      }
 
       closeModal();
       try { await loadData(); renderTeam(); }

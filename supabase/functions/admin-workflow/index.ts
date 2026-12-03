@@ -56,7 +56,7 @@ async function requireAdmin(request: Request) {
   if (!profile) throw new Error('The signed-in account has no active profile in the catalogue.');
   if (profile.role !== 'ADMIN') throw new Error(`Admin role required; current role is ${profile.role}.`);
   if (profile.user_status !== 'ACTIVE') throw new Error(`Admin profile is ${profile.user_status}; activate it before inviting users.`);
-  return profile;
+  return { profile, caller };
 }
 
 async function findAuthUserByEmail(email: string) {
@@ -79,7 +79,7 @@ Deno.serve(async request => {
   try {
     const body = await request.json();
 
-    const admin = await requireAdmin(request);
+    const { profile: admin, caller } = await requireAdmin(request);
 
     if (body.action === 'create-recovery-link') {
       const email = String(body.email || '').trim().toLowerCase();
@@ -93,10 +93,20 @@ Deno.serve(async request => {
       const email = String(body.email || '').trim().toLowerCase();
       const firstName = String(body.first_name || '').trim().slice(0, 150);
       const lastName = String(body.last_name || '').trim().slice(0, 150);
-      const role = body.role === 'ADMIN' ? 'ADMIN' : 'EDITOR';
-      if (!email || !firstName || !lastName) return json(origin, { error: 'Nome, cognome ed email sono obbligatori.' }, 400);
-      const { data: existingProfile, error: profileLookupError } = await service.from('profiles').select('user_id').eq('email', email).maybeSingle();
-      if (profileLookupError) return json(origin, { error: 'Impossibile verificare l’email nel registro utenti.' }, 500);
+      const role = body.role === 'ADMIN' ? 'ADMIN' : body.role === 'EDITOR' ? 'EDITOR' : null;
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !firstName || !lastName || !role) {
+        return json(origin, { error: 'Inserisci un indirizzo email valido, nome, cognome e un ruolo consentito.' }, 400);
+      }
+
+      // Check duplicates as the authenticated admin so the query obeys the
+      // existing SELECT grant and RLS policy instead of depending on service
+      // key bypass behavior for the profiles table.
+      const { data: existingProfile, error: profileLookupError } = await caller.from('profiles')
+        .select('user_id').eq('email', email).maybeSingle();
+      if (profileLookupError) {
+        console.error('Admin invitation profile lookup failed:', profileLookupError.code, profileLookupError.message);
+        return json(origin, { error: `Supabase non ha potuto controllare il registro utenti (${profileLookupError.code || 'errore database'}). Verifica i permessi di lettura profili per gli admin attivi.` }, 500);
+      }
       if (existingProfile) return json(origin, { error: 'Questa email è già associata a un utente.' }, 409);
       const existingAuthUser = await findAuthUserByEmail(email);
       const linkType = existingAuthUser ? 'recovery' : 'invite';
@@ -117,6 +127,26 @@ Deno.serve(async request => {
         return json(origin, { error: `Impossibile preparare il link per ${email}: ${detail}` }, 400);
       }
 
+      const { error: profileInsertError } = await caller.from('profiles').insert({
+        user_id: data.user.id,
+        email,
+        first_name: firstName,
+        last_name: lastName,
+        role,
+        user_status: 'ACTIVE'
+      });
+      if (profileInsertError) {
+        if (!existingAuthUser) {
+          const { error: rollbackError } = await service.auth.admin.deleteUser(data.user.id);
+          if (rollbackError) console.error('Could not roll back newly created Auth user after profile insert failure:', rollbackError.message);
+        }
+        if (profileInsertError.code === '23505') {
+          return json(origin, { error: 'Questa email è stata appena associata a un utente. Aggiorna la pagina e controlla la lista Utenti.' }, 409);
+        }
+        console.error('Admin invitation profile insert failed:', profileInsertError.code, profileInsertError.message);
+        return json(origin, { error: `Supabase ha preparato l’account ma non ha potuto salvare il profilo (${profileInsertError.code || 'errore database'}). Verifica i permessi RLS degli admin attivi. Dettaglio: ${profileInsertError.message}` }, 500);
+      }
+
       const displayRole = role === 'ADMIN' ? 'Admin' : 'Editor';
       const emailSent = await sendMail(
         [email],
@@ -130,7 +160,7 @@ Deno.serve(async request => {
         first_name: firstName,
         last_name: lastName,
         role,
-        profile_created: false,
+        profile_created: true,
         link_type: linkType,
         email_sent: emailSent,
         action_link: emailSent ? null : data.properties.action_link,
