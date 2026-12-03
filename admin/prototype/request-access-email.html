@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Richiesta di accesso — Villa San Remigio</title><link rel="stylesheet" href="prototype.css"><link rel="stylesheet" href="prototype-extra.css"></head>
+<body class="login-page" data-page="email-request">
+  <main class="login-card request-card">
+    <p class="eyebrow">VILLA SAN REMIGIO · ACCESSO</p>
+    <h1>Richiesta di accesso</h1>
+    <p class="muted login-intro">Invia richiesta agli Admin</p>
+    <form id="email-request-form" class="email-request-form">
+      <label>Nome e cognome<input name="name" required autocomplete="name" placeholder="Nome e cognome"></label>
+      <label>La tua email<input name="email" type="email" required autocomplete="email" placeholder="nome@esempio.it"></label>
+      <label>Informazioni aggiuntive <span class="optional">Facoltativo</span><textarea name="message" rows="3" placeholder="Per esempio, il tuo rapporto con Villa San Remigio"></textarea></label>
+      <div class="mail-actions"><button class="button primary" type="button" data-mail-provider="gmail">Apri Gmail</button><button class="button secondary" type="button" data-mail-provider="outlook">Apri Outlook</button></div>
+    </form>
+    <a class="back-link light" href="index.html">← Torna all’accesso</a>
+  </main>
+  <script src="prototype.js"></script>
+</body></html>
