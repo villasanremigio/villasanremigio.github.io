@@ -93,13 +93,6 @@ Deno.serve(async request => {
     }
 
     const admin = await requireAdmin(request);
-    const bearerToken = request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
-    const publishableKey = request.headers.get('apikey');
-    if (!bearerToken || !publishableKey) return json(origin, { error: 'Sessione admin non valida. Esci e accedi di nuovo.' }, 401);
-    const adminClient = createClient(supabaseUrl, publishableKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: `Bearer ${bearerToken}` } }
-    });
 
     if (body.action === 'create-recovery-link') {
       const email = String(body.email || '').trim().toLowerCase();
@@ -137,22 +130,6 @@ Deno.serve(async request => {
         return json(origin, { error: `Impossibile preparare il link per ${email}: ${detail}` }, 400);
       }
 
-      const { error: insertError } = await adminClient.from('profiles').insert({
-        user_id: data.user.id,
-        email,
-        first_name: firstName,
-        last_name: lastName,
-        role,
-        user_status: 'ACTIVE'
-      });
-      if (insertError) {
-        if (!existingAuthUser) await service.auth.admin.deleteUser(data.user.id);
-        const detail = insertError.code === '23505'
-          ? 'Questa email o questo account è già associato a un profilo.'
-          : insertError.message;
-        return json(origin, { error: `L’account Auth è stato verificato, ma non è stato possibile creare il profilo: ${detail}` }, 400);
-      }
-
       const displayRole = role === 'ADMIN' ? 'Admin' : 'Editor';
       const emailSent = await sendMail(
         [email],
@@ -166,7 +143,7 @@ Deno.serve(async request => {
         first_name: firstName,
         last_name: lastName,
         role,
-        profile_created: true,
+        profile_created: false,
         link_type: linkType,
         email_sent: emailSent,
         action_link: emailSent ? null : data.properties.action_link,
