@@ -29,6 +29,7 @@ function renderCatalog(plants, species) {
   const search = $('#plant-search');
   const speciesFilter = $('#species-filter');
   const conditionFilter = $('#condition-filter');
+  const clearFilters = $('#clear-filters');
   const list = $('#plant-list');
   const status = $('#catalog-status');
   const count = $('#result-count');
@@ -52,20 +53,22 @@ function renderCatalog(plants, species) {
     status.textContent = plants.length ? 'Nessuna pianta corrisponde ai filtri selezionati.' : 'Non ci sono ancora piante disponibili nel catalogo pubblico.';
     list.innerHTML = filtered.map(plant => {
       const taxon = usedSpecies.get(plant.species_id);
-      const common = taxon?.common_name_it || 'Nome comune non disponibile';
-      return `<a class="plant-card" href="../p/${encodeURIComponent(plant.plant_code)}/"><span class="plant-card-code">${escapeHtml(plant.plant_code)}</span><h2>${escapeHtml(common)}</h2><span class="scientific">${escapeHtml(taxon?.scientific_name || 'Specie non disponibile')}</span><span class="plant-card-meta"><span>${escapeHtml(conditionLabels[plant.condition] || 'Condizione non specificata')}</span><span>Apri scheda →</span></span></a>`;
+      const common = taxon?.common_name_it || taxon?.scientific_name || 'Pianta';
+      return `<article class="plant-card"><div class="plant-card-top"><span class="plant-card-code">${escapeHtml(plant.plant_code)}</span><span class="condition-tag">${escapeHtml(conditionLabels[plant.condition] || 'Condizione non specificata')}</span></div><h3>${escapeHtml(common)}</h3><p class="scientific">${escapeHtml(taxon?.scientific_name || 'Specie non disponibile')}${taxon?.scientific_author ? ` <span>${escapeHtml(taxon.scientific_author)}</span>` : ''}</p>${taxon?.family_name ? `<p class="family-label">${escapeHtml(taxon.family_name)}</p>` : ''}<a class="plant-card-link" href="../p/${encodeURIComponent(plant.plant_code)}/" aria-label="Apri la scheda ${escapeHtml(plant.plant_code)} — ${escapeHtml(common)}">Consulta la scheda <span aria-hidden="true">→</span></a></article>`;
     }).join('');
   };
   search.addEventListener('input', update);
   speciesFilter.addEventListener('change', update);
   conditionFilter.addEventListener('change', update);
+  clearFilters?.addEventListener('click', () => { search.value = ''; speciesFilter.value = 'ALL'; conditionFilter.value = 'ALL'; update(); search.focus(); });
   update();
 }
 
 const field = (label, value, options = {}) => {
   if (value == null || value === '') return '';
-  const content = options.href
-    ? `<a href="${escapeHtml(options.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(value)}</a>`
+  const safeHref = options.href && /^https:\/\//i.test(String(options.href)) ? options.href : null;
+  const content = safeHref
+    ? `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(value)}</a>`
     : escapeHtml(options.format ? options.format(value) : value);
   return `<div class="detail-item"><dt>${escapeHtml(label)}</dt><dd>${content}</dd></div>`;
 };
@@ -111,15 +114,14 @@ function renderPlantPage(plants, species) {
     field('Stato di conservazione', taxon.conservation_status, { format: value => nice(value, conservationLabels) }),
     field('Livello di protezione', taxon.protection_level),
     field('Fonte conservazione', taxon.conservation_source),
-    field('Acta Plantarum', taxon.acta_plantarum_url, { href: taxon.acta_plantarum_url })
+    field('Approfondimento botanico', taxon.acta_plantarum_url, { href: taxon.acta_plantarum_url })
   ] : [];
   document.body.innerHTML = `<main class="detail-shell">
-    <nav class="detail-nav" aria-label="Navigazione"><a href="../../">← Home</a><a href="../../catalogo/">☷ Elenco piante</a></nav>
-    <article class="plant-detail"><header class="detail-heading"><p class="eyebrow">INVENTARIO PIANTE · ${escapeHtml(plant.plant_code)}</p><h1>${escapeHtml(commonName || speciesName)}</h1><p class="detail-common"><i>${escapeHtml(speciesName)}</i></p><span class="detail-code">${escapeHtml(plant.plant_code)}</span></header>
+    <nav class="detail-nav" aria-label="Navigazione"><a href="../../">Home</a><a class="back-to-catalog" href="../../catalogo/" aria-label="Torna all’elenco delle piante">Tutte le piante <span aria-hidden="true">☰</span></a></nav>
+    <article class="plant-detail"><header class="detail-heading"><p class="eyebrow">VILLA SAN REMIGIO · SCHEDA BOTANICA</p><p class="detail-taxonomy">${taxon?.family_name ? `<span>${escapeHtml(taxon.family_name)}</span><span aria-hidden="true">›</span>` : ''}${taxon?.genus_name ? `<span><i>${escapeHtml(taxon.genus_name)}</i></span>` : ''}</p><h1>${escapeHtml(commonName || speciesName)}</h1><p class="detail-common"><i>${escapeHtml(speciesName)}</i>${taxon?.scientific_author ? ` <span>${escapeHtml(taxon.scientific_author)}</span>` : ''}</p><span class="detail-code">Esemplare ${escapeHtml(plant.plant_code)}</span></header>
     ${plant.description ? `<section class="detail-section"><h2>Descrizione dell’esemplare</h2><div class="detail-description">${escapeHtml(plant.description)}</div></section>` : ''}
     ${section('Dati dell’esemplare', plantFacts)}
-    ${plant.qr_url ? `<section class="detail-section"><h2>Link della scheda</h2><p><a href="${escapeHtml(plant.qr_url)}">${escapeHtml(plant.qr_url)}</a></p></section>` : ''}
-    ${taxon ? `<section class="detail-section"><h2>Informazioni sulla specie</h2><p class="species-scientific">${escapeHtml(speciesName)}</p>${taxon.common_name_it ? `<p>${escapeHtml(taxon.common_name_it)}</p>` : ''}<dl class="detail-grid">${taxonFacts.filter(Boolean).join('')}</dl>${taxon.description_it ? block('Descrizione botanica (italiano)', taxon.description_it) : ''}${taxon.description_en ? block('Descrizione botanica (inglese)', taxon.description_en) : ''}${block('Etimologia', taxon.etymology)}${block('Habitat', taxon.habitat)}${block('Usi', taxon.uses)}</section>` : ''}
+    ${taxon ? `<section class="detail-section"><p class="eyebrow">LA SPECIE</p><h2>Identità botanica</h2><dl class="detail-grid">${taxonFacts.filter(Boolean).join('')}</dl>${taxon.description_it ? block('Descrizione', taxon.description_it) : ''}${block('Etimologia', taxon.etymology)}${block('Habitat', taxon.habitat)}${block('Distribuzione', taxon.distribution_area)}${block('Usi', taxon.uses)}</section>` : ''}
     </article><p class="home-footer">Villa San Remigio · Catalogo botanico</p>
   </main>`;
 }
