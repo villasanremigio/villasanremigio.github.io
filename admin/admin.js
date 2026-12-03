@@ -190,6 +190,7 @@ function renderSpecies() {
   $('#status-filter').addEventListener('change', event => { pageFilter = event.target.value; renderSpeciesRows(); }); renderSpeciesRows();
 }
 function renderSpeciesRows() {
+  const canEdit = currentProfile?.role === 'ADMIN';
   const query = pageSearch.toLocaleLowerCase('it');
   const rows = species.filter(item => (pageFilter === 'ALL' || item.species_status === pageFilter) && ($('#family-filter')?.value==='ALL'||item.family_name===$('#family-filter')?.value) && `${item.species_code} ${item.scientific_name} ${item.common_name_it || ''} ${item.common_name_en || ''} ${item.family_name || ''}`.toLocaleLowerCase('it').includes(query));
   $('#result-count').textContent = `${rows.length} ${rows.length === 1 ? 'risultato' : 'risultati'}`;
