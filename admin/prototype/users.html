@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Utenti — Demo</title><link rel="stylesheet" href="prototype.css"><link rel="stylesheet" href="prototype-extra.css"></head>
+<body data-page="users"><div class="app"><aside class="sidebar"><a class="site-name" href="overview.html">Villa San Remigio<small>CATALOGO BOTANICO</small></a><nav><a href="overview.html">Panoramica</a><a href="plants.html">Piante</a><a href="species.html">Specie</a><a class="selected" href="users.html">Utenti</a><a href="activity.html">Registro attività</a></nav><div class="side-bottom"><span class="side-user" id="side-user">Luca Rossi</span><span id="side-role">Ruolo: Admin</span></div></aside>
+  <main class="main"><header class="topbar"><button class="menu-toggle" aria-label="Apri menu">☰</button><div id="breadcrumb">Villa San Remigio <span>/</span> <b>Utenti</b></div></header>
+   <section class="content"><div class="heading"><div><p class="eyebrow">ACCESSO ALLA CONSOLE</p><h1>Utenti</h1><p class="muted">Gestisci i profili e le autorizzazioni.</p></div><a class="button primary" href="user-form.html">＋ Creare nuovo</a></div>
+    <div class="toolbar"><label class="search"><span>⌕</span><input id="user-search" type="search" placeholder="Cerca nome o email…"></label><span id="user-count" class="result-count"></span></div>
+    <div class="table-card"><table><thead><tr><th>NOME</th><th>EMAIL</th><th>RUOLO</th><th>STATO</th><th class="align-right">AZIONI</th></tr></thead><tbody id="user-rows"></tbody></table></div>
+   </section></main></div><script src="prototype.js"></script></body></html>
