@@ -1,6 +1,10 @@
 # Villa San Remigio
 
-Static catalogue of the trees in the Villa San Remigio park. Public plant pages live in `p/P####/`.
+Static catalogue of the trees in the Villa San Remigio park. The site root is the Italian welcome page with links to the public catalogue and reserved area. Public browsing lives in `catalogo/`; QR URLs in `p/P####/` load their plant record directly from Supabase.
+
+Public pages read only the `public_plants` and `public_species` views with the publishable client key. Database policies expose records only when a plant is published and marked public, and the views omit internal notes and user/audit fields. The public catalogue can be searched and filtered by species and condition. QR plant pages include a link back to the full catalogue.
+
+When changing public database fields, update the safe public views and their column grants in `supabase/migrations` before displaying them. Never query private notes, profiles or audit logs from public pages.
 
 ## Administration
 

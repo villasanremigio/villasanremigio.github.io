@@ -1,0 +1,143 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const config = window.VSR_SUPABASE_CONFIG || {};
+const client = config.url && config.publishableKey
+  ? createClient(config.url, config.publishableKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  : null;
+const $ = selector => document.querySelector(selector);
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const conditionLabels = { EXCELLENT: 'Eccellente', GOOD: 'Buona', FAIR: 'Discreta', POOR: 'Scarsa', DEAD: 'Morta', UNKNOWN: 'Non specificata' };
+const growthLabels = { TREE: 'Albero', SHRUB: 'Arbusto', HERB: 'Erbacea', CLIMBER: 'Rampicante', PALM: 'Palma', OTHER: 'Altro' };
+const foliageLabels = { EVERGREEN: 'Sempreverde', DECIDUOUS: 'Deciduo', SEMI_EVERGREEN: 'Semisempreverde', UNKNOWN: 'Non specificato' };
+const distributionLabels = { ENDEMIC: 'Endemica', NATIVE: 'Autoctona', NON_NATIVE: 'Alloctona', UNKNOWN: 'Non specificata' };
+const invasiveLabels = { INVASIVE: 'Invasiva', NOT_INVASIVE: 'Non invasiva', UNKNOWN: 'Non specificato' };
+const conservationLabels = { NE: 'Non valutata', DD: 'Dati insufficienti', LC: 'Minor preoccupazione', NT: 'Quasi minacciata', VU: 'Vulnerabile', EN: 'In pericolo', CR: 'In pericolo critico', EW: 'Estinta in natura', EX: 'Estinta' };
+const dateLabel = value => value ? new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`)) : '';
+const nice = (value, labels = {}) => value == null || value === '' ? '' : (labels[value] || String(value));
+
+async function loadPublicData() {
+  if (!client) throw new Error('Il catalogo non è momentaneamente disponibile.');
+  const [plantsResult, speciesResult] = await Promise.all([
+    client.from('public_plants').select('*').order('plant_code'),
+    client.from('public_species').select('*').order('scientific_name')
+  ]);
+  if (plantsResult.error || speciesResult.error) throw new Error('Impossibile caricare il catalogo. Riprova tra poco.');
+  return { plants: plantsResult.data || [], species: speciesResult.data || [] };
+}
+
+function renderCatalog(plants, species) {
+  const search = $('#plant-search');
+  const speciesFilter = $('#species-filter');
+  const conditionFilter = $('#condition-filter');
+  const list = $('#plant-list');
+  const status = $('#catalog-status');
+  const count = $('#result-count');
+  const usedSpecies = new Map(species.map(item => [item.species_id, item]));
+  const linkedSpecies = [...new Set(plants.map(plant => plant.species_id).filter(Boolean))]
+    .map(id => usedSpecies.get(id)).filter(Boolean).sort((a, b) => a.scientific_name.localeCompare(b.scientific_name, 'it'));
+  speciesFilter.innerHTML = '<option value="ALL">Tutte le specie</option>' + linkedSpecies.map(item => `<option value="${escapeHtml(item.species_id)}">${escapeHtml(item.common_name_it || item.scientific_name)}</option>`).join('');
+
+  const update = () => {
+    const query = search.value.trim().toLocaleLowerCase('it');
+    const selectedSpecies = speciesFilter.value;
+    const selectedCondition = conditionFilter.value;
+    const filtered = plants.filter(plant => {
+      const taxon = usedSpecies.get(plant.species_id);
+      const terms = `${plant.plant_code} ${taxon?.scientific_name || ''} ${taxon?.common_name_it || ''} ${taxon?.family_name || ''}`.toLocaleLowerCase('it');
+      return (!query || terms.includes(query)) && (selectedSpecies === 'ALL' || plant.species_id === selectedSpecies) && (selectedCondition === 'ALL' || (plant.condition || 'UNKNOWN') === selectedCondition);
+    });
+    count.textContent = `${filtered.length} ${filtered.length === 1 ? 'pianta' : 'piante'}`;
+    status.hidden = filtered.length > 0;
+    status.classList.remove('error');
+    status.textContent = plants.length ? 'Nessuna pianta corrisponde ai filtri selezionati.' : 'Non ci sono ancora piante disponibili nel catalogo pubblico.';
+    list.innerHTML = filtered.map(plant => {
+      const taxon = usedSpecies.get(plant.species_id);
+      const common = taxon?.common_name_it || 'Nome comune non disponibile';
+      return `<a class="plant-card" href="../p/${encodeURIComponent(plant.plant_code)}/"><span class="plant-card-code">${escapeHtml(plant.plant_code)}</span><h2>${escapeHtml(common)}</h2><span class="scientific">${escapeHtml(taxon?.scientific_name || 'Specie non disponibile')}</span><span class="plant-card-meta"><span>${escapeHtml(conditionLabels[plant.condition] || 'Condizione non specificata')}</span><span>Apri scheda →</span></span></a>`;
+    }).join('');
+  };
+  search.addEventListener('input', update);
+  speciesFilter.addEventListener('change', update);
+  conditionFilter.addEventListener('change', update);
+  update();
+}
+
+const field = (label, value, options = {}) => {
+  if (value == null || value === '') return '';
+  const content = options.href
+    ? `<a href="${escapeHtml(options.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(value)}</a>`
+    : escapeHtml(options.format ? options.format(value) : value);
+  return `<div class="detail-item"><dt>${escapeHtml(label)}</dt><dd>${content}</dd></div>`;
+};
+const block = (label, value) => value ? `<div class="detail-block"><strong>${escapeHtml(label)}</strong><div>${escapeHtml(value)}</div></div>` : '';
+const section = (title, items, extra = '') => {
+  const visible = items.filter(Boolean).join('');
+  if (!visible && !extra) return '';
+  return `<section class="detail-section"><h2>${escapeHtml(title)}</h2>${visible ? `<dl class="detail-grid">${visible}</dl>` : ''}${extra}</section>`;
+};
+
+function renderPlantPage(plants, species) {
+  const codeElement = $('.plant-code');
+  const code = codeElement?.textContent.trim().toUpperCase();
+  const plant = plants.find(item => item.plant_code === code);
+  document.title = `${code || 'Pianta'} · Villa San Remigio`;
+  document.body.className = 'public-page';
+  if (!plant) {
+    document.body.innerHTML = `<main class="detail-shell"><nav class="detail-nav"><a href="../../">← Home</a><a href="../../catalogo/">☷ Elenco piante</a></nav><section class="public-message"><h1>Scheda non disponibile</h1><p>Questa pianta non è pubblicata o non è visibile al pubblico.</p><a class="public-button secondary" href="../../catalogo/">Consulta il catalogo</a></section></main>`;
+    return;
+  }
+  const taxon = species.find(item => item.species_id === plant.species_id);
+  const speciesName = taxon?.scientific_name || 'Specie non disponibile';
+  const commonName = taxon?.common_name_it || '';
+  const coords = plant.latitude != null && plant.longitude != null ? `${plant.latitude}, ${plant.longitude}` : '';
+  const mapUrl = coords ? `https://www.openstreetmap.org/?mlat=${encodeURIComponent(plant.latitude)}&mlon=${encodeURIComponent(plant.longitude)}#map=18/${encodeURIComponent(plant.latitude)}/${encodeURIComponent(plant.longitude)}` : '';
+  const plantFacts = [
+    field('Condizione', plant.condition, { format: value => conditionLabels[value] || value }),
+    field('Data del censimento', plant.census_date, { format: dateLabel }),
+    field('Altezza', plant.height_m, { format: value => `${value} m` }),
+    field('Diametro a petto d’uomo', plant.dbh_cm, { format: value => `${value} cm` }),
+    field('Circonferenza del tronco', plant.trunk_circumference_cm, { format: value => `${value} cm` }),
+    field('Altezza di inizio chioma', plant.crown_base_height_m, { format: value => `${value} m` }),
+    field('Coordinate', coords, { href: mapUrl })
+  ];
+  const taxonFacts = taxon ? [
+    field('Codice specie', taxon.species_code), field('Nome comune inglese', taxon.common_name_en),
+    field('Autore botanico', taxon.scientific_author), field('Famiglia', taxon.family_name), field('Genere', taxon.genus_name),
+    field('Ordine', taxon.order_name), field('Tribù', taxon.tribe_name), field('Forma biologica', taxon.growth_form, { format: value => nice(value, growthLabels) }),
+    field('Fogliame', taxon.foliage_type, { format: value => nice(value, foliageLabels) }), field('Periodo di fioritura', taxon.flowering_period),
+    field('Altezza tipica', taxon.typical_height_min_m != null || taxon.typical_height_max_m != null ? `${taxon.typical_height_min_m ?? '—'}–${taxon.typical_height_max_m ?? '—'} m` : ''),
+    field('Origine', taxon.origin), field('Distribuzione', taxon.distribution_status, { format: value => nice(value, distributionLabels) }),
+    field('Area di distribuzione', taxon.distribution_area), field('Stato invasività', taxon.invasive_status, { format: value => nice(value, invasiveLabels) }),
+    field('Stato di conservazione', taxon.conservation_status, { format: value => nice(value, conservationLabels) }),
+    field('Livello di protezione', taxon.protection_level),
+    field('Fonte conservazione', taxon.conservation_source),
+    field('Acta Plantarum', taxon.acta_plantarum_url, { href: taxon.acta_plantarum_url })
+  ] : [];
+  document.body.innerHTML = `<main class="detail-shell">
+    <nav class="detail-nav" aria-label="Navigazione"><a href="../../">← Home</a><a href="../../catalogo/">☷ Elenco piante</a></nav>
+    <article class="plant-detail"><header class="detail-heading"><p class="eyebrow">INVENTARIO PIANTE · ${escapeHtml(plant.plant_code)}</p><h1>${escapeHtml(commonName || speciesName)}</h1><p class="detail-common"><i>${escapeHtml(speciesName)}</i></p><span class="detail-code">${escapeHtml(plant.plant_code)}</span></header>
+    ${plant.description ? `<section class="detail-section"><h2>Descrizione dell’esemplare</h2><div class="detail-description">${escapeHtml(plant.description)}</div></section>` : ''}
+    ${section('Dati dell’esemplare', plantFacts)}
+    ${plant.qr_url ? `<section class="detail-section"><h2>Link della scheda</h2><p><a href="${escapeHtml(plant.qr_url)}">${escapeHtml(plant.qr_url)}</a></p></section>` : ''}
+    ${taxon ? `<section class="detail-section"><h2>Informazioni sulla specie</h2><p class="species-scientific">${escapeHtml(speciesName)}</p>${taxon.common_name_it ? `<p>${escapeHtml(taxon.common_name_it)}</p>` : ''}<dl class="detail-grid">${taxonFacts.filter(Boolean).join('')}</dl>${taxon.description_it ? block('Descrizione botanica (italiano)', taxon.description_it) : ''}${taxon.description_en ? block('Descrizione botanica (inglese)', taxon.description_en) : ''}${block('Etimologia', taxon.etymology)}${block('Habitat', taxon.habitat)}${block('Usi', taxon.uses)}</section>` : ''}
+    </article><p class="home-footer">Villa San Remigio · Catalogo botanico</p>
+  </main>`;
+}
+
+async function start() {
+  try {
+    const data = await loadPublicData();
+    if ($('#plant-search')) renderCatalog(data.plants, data.species);
+    else if ($('.plant-code')) renderPlantPage(data.plants, data.species);
+  } catch (error) {
+    const catalogStatus = $('#catalog-status');
+    if (catalogStatus) { catalogStatus.hidden = false; catalogStatus.classList.add('error'); catalogStatus.textContent = error.message; }
+    else if ($('.plant-code')) {
+      const code = $('.plant-code').textContent.trim();
+      document.body.className = 'public-page';
+      document.body.innerHTML = `<main class="detail-shell"><nav class="detail-nav"><a href="../../">← Home</a><a href="../../catalogo/">☷ Elenco piante</a></nav><section class="public-message error"><h1>Scheda non disponibile</h1><p>Non è stato possibile caricare i dati di ${escapeHtml(code)}. Controlla la connessione e riprova.</p></section></main>`;
+    }
+  }
+}
+
+start();
