@@ -7,11 +7,11 @@ const client = config.url && config.publishableKey
 const $ = selector => document.querySelector(selector);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const conditionLabels = { EXCELLENT: 'Eccellente', GOOD: 'Buona', FAIR: 'Discreta', POOR: 'Scarsa', DEAD: 'Morta', UNKNOWN: 'Non specificata' };
-const growthLabels = { TREE: 'Albero', SHRUB: 'Arbusto', HERB: 'Erbacea', CLIMBER: 'Rampicante', PALM: 'Palma', OTHER: 'Altro' };
-const foliageLabels = { EVERGREEN: 'Sempreverde', DECIDUOUS: 'Deciduo', SEMI_EVERGREEN: 'Semisempreverde', UNKNOWN: 'Non specificato' };
-const distributionLabels = { ENDEMIC: 'Endemica', NATIVE: 'Autoctona', NON_NATIVE: 'Alloctona', UNKNOWN: 'Non specificata' };
-const invasiveLabels = { INVASIVE: 'Invasiva', NOT_INVASIVE: 'Non invasiva', UNKNOWN: 'Non specificato' };
-const conservationLabels = { NE: 'Non valutata', DD: 'Dati insufficienti', LC: 'Minor preoccupazione', NT: 'Quasi minacciata', VU: 'Vulnerabile', EN: 'In pericolo', CR: 'In pericolo critico', EW: 'Estinta in natura', EX: 'Estinta' };
+const growthLabels = { TREE: 'Tree', SHRUB: 'Shrub', HERB: 'Herb', CLIMBER: 'Climber', PALM: 'Palm', OTHER: 'Other' };
+const foliageLabels = { EVERGREEN: 'Evergreen', DECIDUOUS: 'Deciduous', SEMI_EVERGREEN: 'Semi-evergreen', UNKNOWN: 'Unknown' };
+const distributionLabels = { ENDEMIC: 'Endemic', NATIVE: 'Native', NON_NATIVE: 'Non-native', UNKNOWN: 'Unknown' };
+const invasiveLabels = { INVASIVE: 'Invasive', NOT_INVASIVE: 'Not invasive', UNKNOWN: 'Unknown' };
+const conservationLabels = { NE: 'Not evaluated', DD: 'Data deficient', LC: 'Least concern', NT: 'Near threatened', VU: 'Vulnerable', EN: 'Endangered', CR: 'Critically endangered', EW: 'Extinct in the wild', EX: 'Extinct' };
 const dateLabel = value => value ? new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`)) : '';
 const nice = (value, labels = {}) => value == null || value === '' ? '' : (labels[value] || String(value));
 
@@ -113,24 +113,28 @@ function renderPlantPage(plants, species) {
     field('Coordinate', coords, { href: mapUrl })
   ];
   const taxonFacts = taxon ? [
-    field('Codice specie', taxon.species_code), field('Nome comune inglese', taxon.common_name_en),
-    field('Autore botanico', taxon.scientific_author), field('Famiglia', taxon.family_name), field('Genere', taxon.genus_name),
-    field('Ordine', taxon.order_name), field('Tribù', taxon.tribe_name), field('Forma biologica', taxon.growth_form, { format: value => nice(value, growthLabels) }),
-    field('Fogliame', taxon.foliage_type, { format: value => nice(value, foliageLabels) }), field('Periodo di fioritura', taxon.flowering_period),
-    field('Altezza tipica', taxon.typical_height_min_m != null || taxon.typical_height_max_m != null ? `${taxon.typical_height_min_m ?? '—'}–${taxon.typical_height_max_m ?? '—'} m` : ''),
-    field('Origine', taxon.origin), field('Distribuzione', taxon.distribution_status, { format: value => nice(value, distributionLabels) }),
-    field('Area di distribuzione', taxon.distribution_area), field('Stato invasività', taxon.invasive_status, { format: value => nice(value, invasiveLabels) }),
-    field('Stato di conservazione', taxon.conservation_status, { format: value => nice(value, conservationLabels) }),
-    field('Livello di protezione', taxon.protection_level),
-    field('Fonte conservazione', taxon.conservation_source),
-    field('Approfondimento botanico', taxon.acta_plantarum_url, { href: taxon.acta_plantarum_url })
+    field('Species code', taxon.species_code), field('Common name (English)', taxon.common_name_en),
+    field('Common name (Italian)', taxon.common_name_it),
+    field('Botanical author', taxon.scientific_author), field('Family', taxon.family_name), field('Genus', taxon.genus_name),
+    field('Order', taxon.order_name), field('Tribe', taxon.tribe_name), field('Growth form', taxon.growth_form, { format: value => nice(value, growthLabels) }),
+    field('Foliage', taxon.foliage_type, { format: value => nice(value, foliageLabels) }), field('Flowering period', taxon.flowering_period),
+    field('Typical height', taxon.typical_height_min_m != null || taxon.typical_height_max_m != null ? `${taxon.typical_height_min_m ?? '—'}–${taxon.typical_height_max_m ?? '—'} m` : ''),
+    field('Origin', taxon.origin), field('Distribution status', taxon.distribution_status, { format: value => nice(value, distributionLabels) }),
+    field('Distribution area', taxon.distribution_area), field('Invasive status', taxon.invasive_status, { format: value => nice(value, invasiveLabels) }),
+    field('Conservation status', taxon.conservation_status, { format: value => nice(value, conservationLabels) }),
+    field('Protection level', taxon.protection_level), field('Conservation source', taxon.conservation_source),
+    ...[
+      ['Acta Plantarum', taxon.acta_plantarum_url],
+      ['World Flora Online', taxon.world_flora_online_url],
+      ['Plants of the World Online (POWO)', taxon.powo_url]
+    ].filter(([, url]) => url).map(([name, url]) => field(name, url, { href: url }))
   ] : [];
   renderPublicPage(`<main class="detail-shell">
     <nav class="detail-nav" aria-label="Navigazione"><a href="../../">Home</a><a class="back-to-catalog" href="../../catalogo/" aria-label="Torna all’elenco delle piante">Tutte le piante <span aria-hidden="true">☰</span></a></nav>
     <article class="plant-detail"><header class="detail-heading"><p class="eyebrow">VILLA SAN REMIGIO · SCHEDA BOTANICA</p><p class="detail-taxonomy">${taxon?.family_name ? `<span>${escapeHtml(taxon.family_name)}</span><span aria-hidden="true">›</span>` : ''}${taxon?.genus_name ? `<span><i>${escapeHtml(taxon.genus_name)}</i></span>` : ''}</p><h1>${escapeHtml(commonName || speciesName)}</h1><p class="detail-common"><i>${escapeHtml(speciesName)}</i>${taxon?.scientific_author ? ` <span>${escapeHtml(taxon.scientific_author)}</span>` : ''}</p><span class="detail-code">Esemplare ${escapeHtml(plant.plant_code)}</span></header>
     ${plant.description ? `<section class="detail-section"><h2>Descrizione dell’esemplare</h2><div class="detail-description">${escapeHtml(plant.description)}</div></section>` : ''}
     ${section('Dati dell’esemplare', plantFacts)}
-    ${taxon ? `<section class="detail-section"><p class="eyebrow">LA SPECIE</p><h2>Identità botanica</h2><dl class="detail-grid">${taxonFacts.filter(Boolean).join('')}</dl>${taxon.description_it ? block('Descrizione', taxon.description_it) : ''}${block('Etimologia', taxon.etymology)}${block('Habitat', taxon.habitat)}${block('Distribuzione', taxon.distribution_area)}${block('Usi', taxon.uses)}</section>` : ''}
+    ${taxon ? `<section class="detail-section"><p class="eyebrow">THE SPECIES</p><h2>Botanical identity</h2><dl class="detail-grid">${taxonFacts.filter(Boolean).join('')}</dl>${taxon.description_en ? block('Description (English)', taxon.description_en) : ''}${taxon.description_it ? block('Description (Italian)', taxon.description_it) : ''}${block('Etymology', taxon.etymology)}${block('Habitat', taxon.habitat)}${block('Distribution', taxon.distribution_area)}${block('Uses', taxon.uses)}</section>` : ''}
     </article><p class="home-footer">Villa San Remigio · Catalogo botanico</p>
   </main>`);
 }

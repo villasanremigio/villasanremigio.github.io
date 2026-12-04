@@ -35,20 +35,23 @@ const plantFields = [
   { name: 'is_public', title: 'Visibile al pubblico', type: 'select', options: [['false','No'],['true','Sì']] }
 ];
 const speciesFields = [
-  { name: 'scientific_name', title: 'Nome scientifico', required: true }, { name: 'scientific_author', title: 'Autore botanico' },
-  { name: 'common_name_it', title: 'Nome comune italiano' }, { name: 'common_name_en', title: 'Nome comune inglese' },
-  { name: 'family_name', title: 'Famiglia' }, { name: 'genus_name', title: 'Genere' }, { name: 'order_name', title: 'Ordine' }, { name: 'tribe_name', title: 'Tribù' },
-  { name: 'growth_form', title: 'Forma biologica', type: 'select', options: [['TREE','Albero'],['SHRUB','Arbusto'],['HERB','Erbacea'],['CLIMBER','Rampicante'],['PALM','Palma'],['OTHER','Altro']] },
-  { name: 'foliage_type', title: 'Fogliame', type: 'select', options: [['EVERGREEN','Sempreverde'],['DECIDUOUS','Deciduo'],['SEMI_EVERGREEN','Semisempreverde'],['UNKNOWN','Non specificato']] },
-  { name: 'flowering_period', title: 'Periodo di fioritura' }, { name: 'typical_height_min_m', title: 'Altezza minima tipica (m)', type: 'number', step: '0.01' }, { name: 'typical_height_max_m', title: 'Altezza massima tipica (m)', type: 'number', step: '0.01' },
-  { name: 'origin', title: 'Origine' }, { name: 'distribution_status', title: 'Distribuzione', type: 'select', options: [['ENDEMIC','Endemica'],['NATIVE','Autoctona'],['NON_NATIVE','Alloctona'],['UNKNOWN','Non specificata']] },
-  { name: 'distribution_area', title: 'Area di distribuzione' }, { name: 'invasive_status', title: 'Stato invasività', type: 'select', options: [['INVASIVE','Invasiva'],['NOT_INVASIVE','Non invasiva'],['UNKNOWN','Non specificato']] },
-  { name: 'conservation_status', title: 'Stato di conservazione', type: 'select', options: ['NE','DD','LC','NT','VU','EN','CR','EW','EX'].map(code => [code, code]) },
-  { name: 'protection_level', title: 'Livello di protezione' },
-  { name: 'description_it', title: 'Descrizione (italiano)', type: 'textarea', full: true }, { name: 'description_en', title: 'Descrizione (inglese)', type: 'textarea', full: true },
-  { name: 'etymology', title: 'Etimologia', type: 'textarea', full: true }, { name: 'habitat', title: 'Habitat', type: 'textarea', full: true }, { name: 'uses', title: 'Usi', type: 'textarea', full: true },
-  { name: 'conservation_source', title: 'Fonte conservazione' }, { name: 'acta_plantarum_url', title: 'Link Acta Plantarum', type: 'url' },
-  { name: 'species_status', title: 'Stato scheda', type: 'select', options: [['DRAFT','Bozza'],['ACTIVE','Attiva'],['INACTIVE','Inattiva']] }
+  { name: 'scientific_name', title: 'Scientific name', required: true }, { name: 'scientific_author', title: 'Botanical author' },
+  { name: 'common_name_it', title: 'Common name (Italian)' }, { name: 'common_name_en', title: 'Common name (English)' },
+  { name: 'family_name', title: 'Family' }, { name: 'genus_name', title: 'Genus' }, { name: 'order_name', title: 'Order' }, { name: 'tribe_name', title: 'Tribe' },
+  { name: 'growth_form', title: 'Growth form', type: 'select', options: [['TREE','Tree'],['SHRUB','Shrub'],['HERB','Herb'],['CLIMBER','Climber'],['PALM','Palm'],['OTHER','Other']] },
+  { name: 'foliage_type', title: 'Foliage', type: 'select', options: [['EVERGREEN','Evergreen'],['DECIDUOUS','Deciduous'],['SEMI_EVERGREEN','Semi-evergreen'],['UNKNOWN','Unknown']] },
+  { name: 'flowering_period', title: 'Flowering period' }, { name: 'typical_height_min_m', title: 'Typical minimum height (m)', type: 'number', step: '0.01' }, { name: 'typical_height_max_m', title: 'Typical maximum height (m)', type: 'number', step: '0.01' },
+  { name: 'origin', title: 'Origin' }, { name: 'distribution_status', title: 'Distribution status', type: 'select', options: [['ENDEMIC','Endemic'],['NATIVE','Native'],['NON_NATIVE','Non-native'],['UNKNOWN','Unknown']] },
+  { name: 'distribution_area', title: 'Distribution area' }, { name: 'invasive_status', title: 'Invasive status', type: 'select', options: [['INVASIVE','Invasive'],['NOT_INVASIVE','Not invasive'],['UNKNOWN','Unknown']] },
+  { name: 'conservation_status', title: 'Conservation status', type: 'select', options: ['NE','DD','LC','NT','VU','EN','CR','EW','EX'].map(code => [code, code]) },
+  { name: 'protection_level', title: 'Protection level' },
+  { name: 'description_it', title: 'Description (Italian)', type: 'textarea', full: true }, { name: 'description_en', title: 'Description (English)', type: 'textarea', full: true },
+  { name: 'etymology', title: 'Etymology', type: 'textarea', full: true }, { name: 'habitat', title: 'Habitat', type: 'textarea', full: true }, { name: 'uses', title: 'Uses', type: 'textarea', full: true },
+  { name: 'conservation_source', title: 'Conservation source' },
+  { section: 'LINKS', name: 'acta_plantarum_url', title: 'Acta Plantarum', type: 'url' },
+  { section: 'LINKS', name: 'world_flora_online_url', title: 'World Flora Online', type: 'url' },
+  { section: 'LINKS', name: 'powo_url', title: 'Plants of the World Online (POWO)', type: 'url' },
+  { name: 'species_status', title: 'Record status', type: 'select', options: [['DRAFT','Draft'],['ACTIVE','Active'],['INACTIVE','Inactive']] }
 ];
 
 function showLogin(message = '') {
@@ -242,6 +245,14 @@ function formValues(fields, form) {
   if (values.publication_status !== 'PUBLISHED') values.is_public = false;
   return values;
 }
+function renderRecordFields(fields, record) {
+  return fields.map((field, index) => {
+    const previous = fields[index - 1];
+    const section = field.section && field.section !== previous?.section
+      ? `<div class="subsection full-row">${escapeHtml(field.section)}</div>` : '';
+    return `${section}${buildField(field, record)}`;
+  }).join('');
+}
 async function openRecordForm(type, id = null) {
   const isPlant = type === 'plant';
   const source = isPlant ? plants : species;
@@ -253,7 +264,7 @@ async function openRecordForm(type, id = null) {
   const title = isNew ? (isPlant ? 'Nuova pianta' : 'Nuova scheda specie') : `${isPlant ? 'Pianta' : 'Specie'} ${code}`;
   const readOnlyNotice = !editable ? `<div class="notice" style="margin:0 0 18px">Solo gli amministratori possono modificare le schede specie.</div>` : '';
   const publicControls = isPlant && !isNew ? `<div class="subsection full-row">IDENTIFICATIVO PERMANENTE</div><div class="field"><label>Codice pianta<input value="${escapeHtml(record.plant_code)}" disabled></label></div><div class="field"><label>URL QR code<input value="${escapeHtml(record.qr_url)}" disabled></label></div>` : '';
-  const form = `<form id="record-form"><div class="modal-body">${readOnlyNotice}<div class="form-grid">${publicControls}${fields.map(field => buildField(field, record)).join('')}</div></div></form>`;
+  const form = `<form id="record-form"><div class="modal-body">${readOnlyNotice}<div class="form-grid">${publicControls}${renderRecordFields(fields, record)}</div></div></form>`;
   openModal(title, `${isPlant ? 'INVENTARIO PIANTE' : 'ARCHIVIO SPECIE'} · ${code}`, form, editable ? (isNew ? 'Crea scheda' : 'Salva modifiche') : 'Chiudi');
   if (!editable) { $$('input, textarea, select', modalRoot).forEach(control => control.disabled = true); $('.modal-save', modalRoot).textContent = 'Chiudi'; $('.modal-save', modalRoot).type = 'button'; $('.modal-save', modalRoot).removeAttribute('form'); $('.modal-save', modalRoot).addEventListener('click', closeModal); return; }
   if (type === 'species' && isNew && currentProfile.role !== 'ADMIN') {
@@ -271,7 +282,12 @@ async function saveRecord(event, type, record, code, fields) {
     if (type === 'plant') {
       if (!record) { values.plant_code = code; values.qr_url = `https://villasanremigio.github.io/p/${code}/`; values.publication_status ||= 'DRAFT'; values.is_public = false; }
       if (values.publication_status === 'PUBLISHED' && values.species_id && !species.find(item => item.species_id === values.species_id && item.species_status === 'ACTIVE')) throw new Error('Per pubblicare la pianta, seleziona una specie attiva.');
-    } else if (!record) { values.species_code = code; values.species_status = currentProfile.role === 'ADMIN' ? (values.species_status || 'DRAFT') : 'DRAFT'; values.distribution_status ||= 'UNKNOWN'; values.invasive_status ||= 'UNKNOWN'; values.conservation_status ||= 'NE'; }
+    } else {
+      // Keep species writes strictly limited to species fields; plant-only visibility must never
+      // leak into a species request, even if an old browser tab submits a stale form.
+      delete values.is_public;
+      if (!record) { values.species_code = code; values.species_status = currentProfile.role === 'ADMIN' ? (values.species_status || 'DRAFT') : 'DRAFT'; values.distribution_status ||= 'UNKNOWN'; values.invasive_status ||= 'UNKNOWN'; values.conservation_status ||= 'NE'; }
+    }
     const table = type === 'plant' ? 'plants' : 'species';
     const idField = type === 'plant' ? 'plant_id' : 'species_id';
     const result = record ? await client.from(table).update(values).eq(idField, record[idField]) : await client.from(table).insert(values);
