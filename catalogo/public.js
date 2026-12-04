@@ -114,6 +114,7 @@ function renderPlantPage(plants, species) {
   ];
   const taxonFacts = taxon ? [
     field('Species code', taxon.species_code), field('Common name (English)', taxon.common_name_en),
+    field('Common name (Italian)', taxon.common_name_it),
     field('Botanical author', taxon.scientific_author), field('Family', taxon.family_name), field('Genus', taxon.genus_name),
     field('Order', taxon.order_name), field('Tribe', taxon.tribe_name), field('Growth form', taxon.growth_form, { format: value => nice(value, growthLabels) }),
     field('Foliage', taxon.foliage_type, { format: value => nice(value, foliageLabels) }), field('Flowering period', taxon.flowering_period),
@@ -133,7 +134,7 @@ function renderPlantPage(plants, species) {
     <article class="plant-detail"><header class="detail-heading"><p class="eyebrow">VILLA SAN REMIGIO · SCHEDA BOTANICA</p><p class="detail-taxonomy">${taxon?.family_name ? `<span>${escapeHtml(taxon.family_name)}</span><span aria-hidden="true">›</span>` : ''}${taxon?.genus_name ? `<span><i>${escapeHtml(taxon.genus_name)}</i></span>` : ''}</p><h1>${escapeHtml(commonName || speciesName)}</h1><p class="detail-common"><i>${escapeHtml(speciesName)}</i>${taxon?.scientific_author ? ` <span>${escapeHtml(taxon.scientific_author)}</span>` : ''}</p><span class="detail-code">Esemplare ${escapeHtml(plant.plant_code)}</span></header>
     ${plant.description ? `<section class="detail-section"><h2>Descrizione dell’esemplare</h2><div class="detail-description">${escapeHtml(plant.description)}</div></section>` : ''}
     ${section('Dati dell’esemplare', plantFacts)}
-    ${taxon ? `<section class="detail-section"><p class="eyebrow">THE SPECIES</p><h2>Botanical identity</h2><dl class="detail-grid">${taxonFacts.filter(Boolean).join('')}</dl>${taxon.description_en ? block('Description', taxon.description_en) : ''}${block('Etymology', taxon.etymology)}${block('Habitat', taxon.habitat)}${block('Distribution', taxon.distribution_area)}${block('Uses', taxon.uses)}</section>` : ''}
+    ${taxon ? `<section class="detail-section"><p class="eyebrow">THE SPECIES</p><h2>Botanical identity</h2><dl class="detail-grid">${taxonFacts.filter(Boolean).join('')}</dl>${taxon.description_en ? block('Description (English)', taxon.description_en) : ''}${taxon.description_it ? block('Description (Italian)', taxon.description_it) : ''}${block('Etymology', taxon.etymology)}${block('Habitat', taxon.habitat)}${block('Distribution', taxon.distribution_area)}${block('Uses', taxon.uses)}</section>` : ''}
     </article><p class="home-footer">Villa San Remigio · Catalogo botanico</p>
   </main>`);
 }
