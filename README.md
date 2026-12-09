@@ -1,21 +1,37 @@
 # Villa San Remigio
 
-Static catalogue of the trees in the Villa San Remigio park. The site root is the Italian welcome page with links to the public catalogue and reserved area. Public browsing lives in `catalogo/`; QR URLs in `p/P####/` load their plant record directly from Supabase.
+Catalogo botanico statico del parco di Villa San Remigio, pubblicato con GitHub Pages e collegato a Supabase.
 
-Public pages read only the `public_plants` and `public_species` views with the publishable client key. Database policies expose records only when a plant is published and marked public, and the views omit internal notes and user/audit fields. The public catalogue can be searched and filtered by species and condition. QR plant pages include a link back to the full catalogue.
+## Struttura del repository
 
-When changing public database fields, update the safe public views and their column grants in `supabase/migrations` before displaying them. Never query private notes, profiles or audit logs from public pages.
+| Cartella/file | Contenuto |
+| --- | --- |
+| `admin/` | Accesso privato, pannello Admin/Editor, schede di piante e specie, gestione account e flusso di recupero password. |
+| `catalogo/` | Catalogo botanico pubblico e relative funzioni di ricerca e filtro. |
+| `p/` | Pagine statiche raggiungibili tramite QR; ogni pagina carica il record pubblico della pianta corrispondente. |
+| `supabase/migrations/` | Modifiche versionate allo schema, alle viste e alle policy RLS del database. |
+| `supabase/functions/` | Funzioni server-side Supabase. `admin-workflow` gestisce inviti e link di recupero con chiavi privilegiate solo lato server. |
+| `supabase/snippets/` | Query SQL di supporto, da esaminare prima dell'uso. |
+| `docs/` | Documentazione tecnica e materiali per la consegna. |
+| `informe-pruebas/` | Evidenze storiche e matrice dei controlli funzionali e di sicurezza. |
+| `index.html`, `public.css` | Home pubblica con accesso al catalogo e all'area riservata, e stili pubblici condivisi. |
+| `package.json` | Dipendenze di sviluppo e script disponibili. |
 
-## Administration
+Le cartelle `p/P####/` sono generate per mantenere URL QR permanenti. Non inserire immagini botaniche nel database: le schede pubbliche usano i campi autorizzati dalle viste Supabase.
 
-The management interface is available at `/admin/` after the site is published. The project's public URL and publishable client key are configured once in `admin/config.js`; staff do not enter these settings on the sign-in page. The key is public by design; row access and write permissions are enforced by the database policies. Never put a Supabase `service_role` key in this site.
+## Ruoli e accesso
 
-An administrator can manage plant records, species, user profiles, access requests and the audit log. Editors can manage plant records and create draft species records; activating species and user administration are reserved for administrators. Records are archived or deactivated instead of deleted, following the database rules.
+- **Pubblico:** consulta solo le piante pubblicate e visibili, tramite le viste `public_plants` e `public_species` e le policy RLS.
+- **Editor:** aggiorna le piante e prepara bozze di specie; non amministra gli utenti e non abilita le specie.
+- **Admin:** gestisce gli utenti, abilita o disabilita specie e consulta il registro completo.
+- Le richieste di accesso e recupero aprono Gmail con un messaggio preparato verso `vsanremigio@gmail.com`; il mittente deve premere Invia. Un Admin crea l'utenza o copia un link Supabase di recupero e lo consegna manualmente.
 
-People without an account can send an access request from the sign-in page. The form saves the request in the Admin console and opens Gmail with a prepared message to `vsanremigio@gmail.com`; the person must review and send it. Admins can review requests under **Utenti → Richieste**, create an invitation and copy the Supabase invite link into Gmail. Password recovery requests use Supabase's separate `recovery` link type. Admins can also generate a recovery link from a user's profile; they copy and send it manually. This works without a paid email provider or a sending domain. Automatic email delivery remains optional.
+## Configurazione e sicurezza
 
-Each profile email is normalized to lowercase and unique in the database. Public signups are disabled; the first active Admin must be provisioned before sign-in, and subsequent users are invited by an Admin.
+L'URL Supabase e la chiave publishable sono configurati in `admin/config.js`. La chiave publishable è destinata al browser; le autorizzazioni sono applicate da RLS. Non inserire mai una chiave `service_role` nel sito. I segreti della funzione `admin-workflow` vanno configurati nel progetto Supabase e usati esclusivamente dalla funzione.
 
-The first active administrator must be provisioned in the database before they can sign in. Apply the migrations in `supabase/migrations`, deploy the `admin-workflow` Edge Function, and configure its Supabase secrets before using the live request and invite flow.
+Applicare le migrazioni in ordine sul progetto corretto, distribuire la funzione Edge quando cambia e verificare accesso, invito e recupero con account di prova separati per ruolo. La pagina è statica: il rilascio del sito avviene tramite GitHub Pages dopo l'integrazione dei cambiamenti nel ramo di pubblicazione.
 
-When an Admin creates a user, `admin-workflow` checks both `profiles` and Supabase Auth. It creates a new Auth invitation when the address is new; if an Auth identity already exists without a profile, it creates a recovery link so that identity can set its password. The interface then inserts the profile using the authenticated Admin session so database policies and the activity log record the acting Admin. Without a configured email sender, copy the generated link and send it manually.
+## Documentazione di consegna
+
+I manuali, l'architettura, la guida di stile e il verbale sono in `docs/consegna/`. Le prove storiche e i controlli ancora da eseguire sono raccolti in `informe-pruebas/`. Gli stati riportati nelle matrici devono essere aggiornati con l'esito reale e la data di ciascuna prova.

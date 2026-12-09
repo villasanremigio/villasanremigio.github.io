@@ -2,3 +2,5 @@
 .recovery-back{display:block;margin-top:22px;text-align:center;color:#245b40;font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #password-rules{color:#53675a;font-size:14px;line-height:1.5}
 .subsection.full-row{grid-column:1/-1}
+.icon-button svg{display:block;width:22px;height:22px;margin:auto}
+.detail-list dd pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:0}

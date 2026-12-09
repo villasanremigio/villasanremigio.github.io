@@ -9,6 +9,16 @@ const modalRoot = $('#modal-root');
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const label = value => ({ DRAFT: 'Bozza', PUBLISHED: 'Pubblicata', ARCHIVED: 'Archiviata', ACTIVE: 'Attiva', INACTIVE: 'Inattiva', PENDING: 'In attesa', COMPLETED: 'Completata', DECLINED: 'Rifiutata', ADMIN: 'Admin', EDITOR: 'Editor', EXCELLENT: 'Eccellente', GOOD: 'Buona', FAIR: 'Discreta', POOR: 'Scarsa', DEAD: 'Morta', UNKNOWN: 'Non specificata', CREATE: 'Creazione', UPDATE: 'Modifica', ROLE_CHANGE: 'Cambio ruolo', PLANT: 'Pianta', SPECIES: 'Specie', USER: 'Utente' }[value] || value || '—');
 const statusClass = value => `status-${String(value || '').toLowerCase()}`;
+function icon(name) {
+  const paths = {
+    visibility: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    visibility_off: '<path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A11 11 0 0 1 12 5c6.4 0 10 7 10 7a15 15 0 0 1-3 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10 10 0 0 0 3.1-.5"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
+    lock_open: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/><circle cx="12" cy="15" r="1"/>',
+    lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1"/>'
+  };
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
+}
 
 let client = null;
 let currentUser = null;
@@ -40,7 +50,7 @@ const speciesFields = [
   { name: 'family_name', title: 'Family' }, { name: 'genus_name', title: 'Genus' }, { name: 'order_name', title: 'Order' }, { name: 'tribe_name', title: 'Tribe' },
   { name: 'growth_form', title: 'Growth form', type: 'select', options: [['TREE','Tree'],['SHRUB','Shrub'],['HERB','Herb'],['CLIMBER','Climber'],['PALM','Palm'],['OTHER','Other']] },
   { name: 'foliage_type', title: 'Foliage', type: 'select', options: [['EVERGREEN','Evergreen'],['DECIDUOUS','Deciduous'],['SEMI_EVERGREEN','Semi-evergreen'],['UNKNOWN','Unknown']] },
-  { name: 'flowering_period', title: 'Flowering period' }, { name: 'typical_height_min_m', title: 'Typical minimum height (m)', type: 'number', step: '0.01' }, { name: 'typical_height_max_m', title: 'Typical maximum height (m)', type: 'number', step: '0.01' },
+  { name: 'flowering_period', title: 'Flowering period' }, { name: 'typical_height_min_m', title: 'Typical minimum height (m)', type: 'number', step: '0.01', min: '0' }, { name: 'typical_height_max_m', title: 'Typical maximum height (m)', type: 'number', step: '0.01', min: '0' },
   { name: 'origin', title: 'Origin' }, { name: 'distribution_status', title: 'Distribution status', type: 'select', options: [['ENDEMIC','Endemic'],['NATIVE','Native'],['NON_NATIVE','Non-native'],['UNKNOWN','Unknown']] },
   { name: 'distribution_area', title: 'Distribution area' }, { name: 'invasive_status', title: 'Invasive status', type: 'select', options: [['INVASIVE','Invasive'],['NOT_INVASIVE','Not invasive'],['UNKNOWN','Unknown']] },
   { name: 'conservation_status', title: 'Conservation status', type: 'select', options: ['NE','DD','LC','NT','VU','EN','CR','EW','EX'].map(code => [code, code]) },
@@ -116,9 +126,12 @@ async function startApp() {
 async function loadData() {
   const queries = [client.from('plants').select('*').order('plant_code'), client.from('species').select('*').order('scientific_name')];
   if (currentProfile?.role === 'ADMIN') queries.push(client.from('profiles').select('*').order('last_name'), client.from('logs').select('*').order('changed_at', { ascending: false }).limit(500));
+  else queries.push(client.from('logs').select('*').eq('changed_by', currentUser.id).order('changed_at', { ascending: false }).limit(100));
   const results = await Promise.all(queries);
   results.forEach(result => { if (result.error) throw result.error; });
-  plants = results[0].data || []; species = results[1].data || []; profiles = results[2]?.data || []; logs = results[3]?.data || [];
+  plants = results[0].data || []; species = results[1].data || [];
+  if (currentProfile?.role === 'ADMIN') { profiles = results[2]?.data || []; logs = results[3]?.data || []; }
+  else { profiles = []; logs = results[2]?.data || []; }
   $('#plant-nav-count').textContent = plants.length; $('#species-nav-count').textContent = species.length;
 }
 
@@ -138,12 +151,13 @@ function heading(kicker, title, description, actions = '') {
 }
 function stat(title, value, note, icon) { return `<article class="stat-card"><div class="stat-top"><span>${title}</span><span class="stat-icon">${icon}</span></div><div class="stat-value">${value}</div><div class="stat-note">${note}</div></article>`; }
 function recentActivity(limit = 6) {
-  if (!logs.length) return `<div class="empty-state"><strong>Nessuna attività</strong>Le modifiche appariranno qui.</div>`;
-  return `<div class="activity-list">${logs.slice(0, limit).map(log => activityRow(log)).join('')}</div>`;
+  const ownLogs = logs.filter(log => log.changed_by === currentUser?.id);
+  if (!ownLogs.length) return `<div class="empty-state"><strong>Nessuna attività</strong>Le tue modifiche appariranno qui.</div>`;
+  return `<div class="activity-list">${ownLogs.slice(0, limit).map(log => activityRow(log)).join('')}</div>`;
 }
 function activityRow(log) {
   const actor = profiles.find(profile => profile.user_id === log.changed_by);
-  const who = actor ? `${actor.first_name} ${actor.last_name}` : 'Admin';
+  const who = actor ? `${actor.first_name} ${actor.last_name}` : log.changed_by === currentUser?.id ? `${currentProfile.first_name} ${currentProfile.last_name}`.trim() : 'Admin';
   const subject = log.entity_type === 'PLANT' ? `pianta ${plantCode(log.record_id)}` : log.entity_type === 'SPECIES' ? `scheda specie ${speciesCode(log.record_id)}` : 'profilo utente';
   const action = log.action === 'CREATE' ? 'ha creato' : log.action === 'ROLE_CHANGE' ? 'ha aggiornato il ruolo di' : log.action === 'ARCHIVED' ? 'ha archiviato' : 'ha modificato';
   const when = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(log.changed_at));
@@ -159,7 +173,7 @@ function renderOverview() {
   const title = currentProfile.first_name ? `Buongiorno, ${escapeHtml(currentProfile.first_name)}` : 'Benvenuto';
   pageContent.innerHTML = `${heading('IL TUO PARCO, IN UN UNICO SPAZIO', title, 'Panoramica aggiornata del catalogo botanico.')}
     <section class="stats-grid">${stat('Piante censite', plants.length, `${published} pubblicate`, '♧')}${stat('Schede da completare', drafts, 'Piante in bozza', '◷')}${stat('Specie attive', activeSpecies, `su ${species.length} schede totali`, '❋')}${stat('Visibili al pubblico', plants.filter(item => item.is_public && item.publication_status === 'PUBLISHED').length, 'Schede pubblicate online', '◎')}</section>
-    <section class="overview-grid"><article class="panel"><div class="panel-head"><h2>Attività recente</h2>${currentProfile.role === 'ADMIN' ? '<a href="#" data-goto="activity">Tutto il registro →</a>' : ''}</div>${recentActivity(7)}</article><article class="panel welcome-panel"><div class="kicker">COLLEZIONE BOTANICA</div><h2>Un patrimonio da custodire.</h2><p>Gestisci le piante censite e le informazioni botaniche che raccontano il parco di Villa San Remigio.</p><div class="welcome-chip">${plants.length} piante · ${activeSpecies} specie attive</div></article></section>`;
+    <section class="overview-grid"><article class="panel"><div class="panel-head"><h2>Attività recente</h2>${currentProfile.role === 'ADMIN' ? '<a href="#" data-goto="activity">Tutto il registro →</a>' : ''}</div>${recentActivity(7)}</article></section>`;
   $$('[data-goto]', pageContent).forEach(item => item.addEventListener('click', event => { event.preventDefault(); go(item.dataset.goto); }));
 }
 
@@ -180,11 +194,12 @@ function renderPlantRows() {
   const query = pageSearch.toLocaleLowerCase('it');
   const rows = plants.filter(plant => {
     const taxon = species.find(item => item.species_id === plant.species_id);
-    return (pageFilter === 'ALL' || plant.publication_status === pageFilter) && ($('#species-filter')?.value === 'ALL' || plant.species_id === $('#species-filter')?.value) && ($('#condition-filter')?.value === 'ALL' || plant.condition === $('#condition-filter')?.value) && `${plant.plant_code} ${taxon?.scientific_name || ''} ${taxon?.common_name_it || ''}`.toLocaleLowerCase('it').includes(query);
+    const condition = String(plant.condition || 'UNKNOWN').trim().toUpperCase();
+    return (pageFilter === 'ALL' || plant.publication_status === pageFilter) && ($('#species-filter')?.value === 'ALL' || plant.species_id === $('#species-filter')?.value) && ($('#condition-filter')?.value === 'ALL' || condition === $('#condition-filter')?.value) && `${plant.plant_code} ${taxon?.scientific_name || ''} ${taxon?.common_name_it || ''}`.toLocaleLowerCase('it').includes(query);
   });
   $('#result-count').textContent = `${rows.length} ${rows.length === 1 ? 'risultato' : 'risultati'}`;
   if (!rows.length) { $('#records-table').innerHTML = `<div class="table-card empty-state"><strong>Nessuna pianta trovata</strong>Prova a cambiare i filtri di ricerca.</div>`; return; }
-  $('#records-table').innerHTML = `<div class="table-card"><div class="table-scroll"><table><thead><tr><th>PLANT CODE</th><th>SPECIE ASSOCIATA</th><th>CONDITION</th><th aria-label="Visibilità"></th><th></th></tr></thead><tbody>${rows.map(plant => { const taxon = species.find(item => item.species_id === plant.species_id); return `<tr><td><strong class="record-name">${escapeHtml(plant.plant_code)}</strong></td><td>${escapeHtml(taxon?.common_name_it || '—')}</td><td>${statusPill(plant.condition || 'UNKNOWN')}</td><td><button class="icon-button visibility-toggle ${plant.is_public?'is-public':'is-private'}" data-toggle-plant="${plant.plant_id}" aria-label="${plant.is_public?'Rendi privata':'Rendi pubblica'}" title="${plant.is_public?'Pubblica':'Privata'}">${plant.is_public?'◎':'◉̸'}</button></td><td><button class="icon-button" data-edit="${plant.plant_id}" aria-label="Modifica pianta" title="Modifica">✎</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
+  $('#records-table').innerHTML = `<div class="table-card"><div class="table-scroll"><table><thead><tr><th>PLANT CODE</th><th>SPECIE ASSOCIATA</th><th>CONDITION</th><th aria-label="Visibilità"></th><th></th></tr></thead><tbody>${rows.map(plant => { const taxon = species.find(item => item.species_id === plant.species_id); return `<tr><td><strong class="record-name">${escapeHtml(plant.plant_code)}</strong></td><td>${escapeHtml(taxon?.common_name_it || '—')}</td><td>${statusPill(plant.condition || 'UNKNOWN')}</td><td><button class="icon-button visibility-toggle ${plant.is_public?'is-public':'is-private'}" data-toggle-plant="${plant.plant_id}" aria-label="${plant.is_public?'Rendi privata':'Rendi pubblica'}" title="${plant.is_public?'Pubblica':'Privata'}">${plant.is_public?icon('visibility'):icon('visibility_off')}</button></td><td><button class="icon-button" data-edit="${plant.plant_id}" aria-label="Modifica pianta" title="Modifica">${icon('edit')}</button></td></tr>`; }).join('')}</tbody></table></div></div>`;
   $$('[data-edit]', $('#records-table')).forEach(button => button.addEventListener('click', () => openRecordForm('plant', button.dataset.edit)));
   $$('[data-toggle-plant]', $('#records-table')).forEach(button => button.addEventListener('click', async () => { const row=plants.find(item=>item.plant_id===button.dataset.togglePlant); if(!row)return; const next=!row.is_public; if(next&&(row.publication_status!=='PUBLISHED'||!species.find(item=>item.species_id===row.species_id&&item.species_status==='ACTIVE'))){toast('Per renderla pubblica, pubblica la pianta e seleziona una specie attiva.',true);return;} const {error}=await client.from('plants').update({is_public:next}).eq('plant_id',row.plant_id); if(error)return fail(error); await loadData();renderPlants();toast(next?'Pianta resa pubblica.':'Pianta resa privata.'); }));
 }
@@ -203,9 +218,9 @@ function renderSpeciesRows() {
   const rows = species.filter(item => (pageFilter === 'ALL' || item.species_status === pageFilter) && ($('#family-filter')?.value==='ALL'||item.family_name===$('#family-filter')?.value) && `${item.species_code} ${item.scientific_name} ${item.common_name_it || ''} ${item.common_name_en || ''} ${item.family_name || ''}`.toLocaleLowerCase('it').includes(query));
   $('#result-count').textContent = `${rows.length} ${rows.length === 1 ? 'risultato' : 'risultati'}`;
   if (!rows.length) { $('#records-table').innerHTML = `<div class="table-card empty-state"><strong>Nessuna specie trovata</strong>Prova a cambiare i filtri di ricerca.</div>`; return; }
-  $('#records-table').innerHTML = `<div class="table-card"><div class="table-scroll"><table><thead><tr><th>CODICE</th><th>NOME SCIENTIFICO</th><th>NOME COMUNE</th><th aria-label="Permesso"></th><th></th></tr></thead><tbody>${rows.map(item => `<tr><td><strong class="record-name">${escapeHtml(item.species_code)}</strong></td><td><i>${escapeHtml(item.scientific_name)}</i></td><td>${escapeHtml(item.common_name_it || '—')}</td><td><button class="icon-button permission-toggle ${item.species_status==='ACTIVE'?'is-public':'is-private'}" data-toggle-species="${item.species_id}" aria-label="${item.species_status==='ACTIVE'?'Revoca':'Concedi'} permesso d’uso" title="${item.species_status==='ACTIVE'?'Permesso attivo':'Permesso non attivo'}" ${canEdit?'':'disabled'}>${item.species_status==='ACTIVE'?'🔓':'🔒'}</button></td><td><button class="icon-button" data-edit="${item.species_id}" aria-label="Modifica specie" title="Modifica">✎</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  $('#records-table').innerHTML = `<div class="table-card"><div class="table-scroll"><table><thead><tr><th>CODICE</th><th>NOME SCIENTIFICO</th><th>NOME COMUNE</th><th aria-label="Permesso"></th><th></th></tr></thead><tbody>${rows.map(item => `<tr><td><strong class="record-name">${escapeHtml(item.species_code)}</strong></td><td><i>${escapeHtml(item.scientific_name)}</i></td><td>${escapeHtml(item.common_name_it || '—')}</td><td><button class="icon-button permission-toggle ${item.species_status==='ACTIVE'?'is-public':'is-private'}" data-toggle-species="${item.species_id}" aria-label="${item.species_status==='ACTIVE'?'Revoca':'Concedi'} permesso d’uso" title="${item.species_status==='ACTIVE'?'Permesso attivo':'Permesso non attivo'}" ${canEdit?'':'disabled'}>${item.species_status==='ACTIVE'?icon('lock_open'):icon('lock')}</button></td><td><button class="icon-button" data-edit="${item.species_id}" aria-label="Modifica specie" title="Modifica">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div></div>`;
   $$('[data-edit]', $('#records-table')).forEach(button => button.addEventListener('click', () => openRecordForm('species', button.dataset.edit)));
-  $$('[data-toggle-species]', $('#records-table')).forEach(button=>button.addEventListener('click',async()=>{if(currentProfile.role!=='ADMIN')return;const row=species.find(x=>x.species_id===button.dataset.toggleSpecies);const next=row.species_status==='ACTIVE'?'INACTIVE':'ACTIVE';const {error}=await client.from('species').update({species_status:next}).eq('species_id',row.species_id);if(error)return fail(error);await loadData();renderSpecies();toast(next==='ACTIVE'?'Permesso d’uso attivato.':'Permesso d’uso revocato.');}));
+  $$('[data-toggle-species]', $('#records-table')).forEach(button=>button.addEventListener('click',async()=>{if(currentProfile.role!=='ADMIN')return;const row=species.find(x=>x.species_id===button.dataset.toggleSpecies);const next=row.species_status==='ACTIVE'?'INACTIVE':'ACTIVE';const saved={search:$('#record-search')?.value||'',family:$('#family-filter')?.value||'ALL',status:$('#status-filter')?.value||'ALL'};const {error}=await client.from('species').update({species_status:next}).eq('species_id',row.species_id);if(error)return fail(error);await loadData();pageSearch=saved.search;pageFilter=saved.status;renderSpecies();$('#record-search').value=saved.search;$('#family-filter').value=saved.family;renderSpeciesRows();toast(next==='ACTIVE'?'Permesso d’uso attivato.':'Permesso d’uso revocato.');}));
 }
 
 function nextCode(records, field, prefix) {
@@ -220,7 +235,7 @@ function buildField(field, record) {
   else if (field.type === 'select') {
     const options = typeof field.options === 'function' ? field.options() : field.options;
     control = `<select id="field-${field.name}" name="${field.name}"><option value="">— Seleziona —</option>${options.map(([val, text]) => `<option value="${escapeHtml(val)}" ${String(value) === String(val) ? 'selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
-  } else control = `<input id="field-${field.name}" name="${field.name}" type="${field.type || 'text'}" value="${escapeHtml(value)}" ${field.type === 'number' ? `step="${field.step || 'any'}"` : ''} ${field.required ? 'required' : ''}>`;
+  } else control = `<input id="field-${field.name}" name="${field.name}" type="${field.type || 'text'}" value="${escapeHtml(value)}" ${field.type === 'number' ? `step="${field.step || 'any'}" ${field.min !== undefined ? `min="${field.min}"` : ''}` : ''} ${field.required ? 'required' : ''}>`;
   return `<div class="field${field.full ? ' full-row' : ''}"><label for="field-${field.name}">${field.title}${field.required ? ' *' : ''}${control}${field.help ? `<span class="help">${field.help}</span>` : ''}</label></div>`;
 }
 function openModal(title, code, body, saveText = 'Salva modifiche') {
@@ -286,6 +301,9 @@ async function saveRecord(event, type, record, code, fields) {
       // Keep species writes strictly limited to species fields; plant-only visibility must never
       // leak into a species request, even if an old browser tab submits a stale form.
       delete values.is_public;
+      for (const field of ['typical_height_min_m', 'typical_height_max_m']) {
+        if (values[field] !== null && values[field] < 0) throw new Error('L’altezza deve essere pari o superiore a zero.');
+      }
       if (!record) { values.species_code = code; values.species_status = currentProfile.role === 'ADMIN' ? (values.species_status || 'DRAFT') : 'DRAFT'; values.distribution_status ||= 'UNKNOWN'; values.invasive_status ||= 'UNKNOWN'; values.conservation_status ||= 'NE'; }
     }
     const table = type === 'plant' ? 'plants' : 'species';
@@ -327,7 +345,7 @@ function openProfileForm(id) {
   });
 }
 function openNewProfileForm() {
-  const body = `<form id="profile-form"><div class="modal-body"><p>Verrà creato il profilo e preparato un link Supabase per impostare la password. Se non è configurato l’invio automatico, potrai copiare il link e inviarlo dal tuo Gmail.</p><div class="form-grid"><div class="field"><label>Nome<input name="first_name" required></label></div><div class="field"><label>Cognome<input name="last_name" required></label></div><div class="field full-row"><label>Email<input name="email" type="email" required></label></div><div class="field"><label>Ruolo<select name="role"><option value="EDITOR">Editor</option><option value="ADMIN">Admin</option></select></label></div></div></div></form>`;
+  const body = `<form id="profile-form"><div class="modal-body"><p>Verrà creato il profilo e preparato un link Supabase per impostare la password.</p><div class="form-grid"><div class="field"><label>Nome<input name="first_name" required></label></div><div class="field"><label>Cognome<input name="last_name" required></label></div><div class="field full-row"><label>Email<input name="email" type="email" required></label></div><div class="field"><label>Ruolo<select name="role"><option value="EDITOR">Editor</option><option value="ADMIN">Admin</option></select></label></div></div></div></form>`;
   openModal('Crea un utente', 'NUOVO UTENTE', body, 'Crea e prepara link');
   $('.modal-save', modalRoot).setAttribute('form', 'profile-form');
   const inviteForm = $('#profile-form');
@@ -403,7 +421,9 @@ function renderActivityRows() {
   $('#activity-panel').innerHTML = rows.length ? `<div class="table-card"><div class="table-scroll"><table><thead><tr><th>DATA</th><th>UTENTE</th><th>ENTITÀ</th><th>AZIONE</th><th>CHANGE GROUP ID</th><th></th></tr></thead><tbody>${rows.map(log=>{const actor=profiles.find(p=>p.user_id===log.changed_by);return `<tr><td>${new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeStyle:'short'}).format(new Date(log.changed_at))}</td><td>${escapeHtml(actor?`${actor.first_name} ${actor.last_name}`:'Admin')}</td><td>${escapeHtml(label(log.entity_type))}</td><td>${escapeHtml(label(log.action))}</td><td>${escapeHtml(log.change_group_id||'—')}</td><td><button class="button secondary small" data-log-detail="${log.log_id}">Dettagli</button></td></tr>`}).join('')}</tbody></table></div></div>` : `<div class="table-card empty-state"><strong>Nessuna attività registrata</strong></div>`;
   $$('[data-log-detail]',$('#activity-panel')).forEach(button=>button.addEventListener('click',()=>openLogDetail(rows.find(log=>log.log_id===button.dataset.logDetail))));
 }
-function openLogDetail(log){if(!log)return;const actor=profiles.find(p=>p.user_id===log.changed_by);const lines=[['Data',new Intl.DateTimeFormat('it-IT',{dateStyle:'full',timeStyle:'short'}).format(new Date(log.changed_at))],['Change group ID',log.change_group_id],['Utente',actor?`${actor.first_name} ${actor.last_name}`:log.changed_by],['Entità',label(log.entity_type)],['Azione',label(log.action)],['Campo',label(log.field_name)],['Valore precedente',log.old_value],['Nuovo valore',log.new_value]];openModal('Dettagli attività','REGISTRO · SOLA LETTURA',`<div class="modal-body"><dl class="detail-list">${lines.map(([k,v])=>`<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v??'—')}</dd></div>`).join('')}</dl></div>`,'Chiudi');$('.modal-save',modalRoot).type='button';$('.modal-save',modalRoot).removeAttribute('form');$('.modal-save',modalRoot).addEventListener('click',closeModal);}
+function createdRecordCode(log){const value=log.new_value;if(!value||typeof value!=='object')return null;return value.plant_code||value.species_code||value.email||[value.first_name,value.last_name].filter(Boolean).join(' ')||null;}
+function logValue(log,key,value){if(value===null||value===undefined)return '—';if(log.action==='CREATE'&&key==='Nuovo valore'){const code=createdRecordCode(log);if(code)return code;}if(typeof value==='object')return JSON.stringify(value,null,2);return String(value);}
+function openLogDetail(log){if(!log)return;const actor=profiles.find(p=>p.user_id===log.changed_by);const lines=[['Data',new Intl.DateTimeFormat('it-IT',{dateStyle:'full',timeStyle:'short'}).format(new Date(log.changed_at))],['Change group ID',log.change_group_id],['Utente',actor?`${actor.first_name} ${actor.last_name}`:log.changed_by],['Entità',label(log.entity_type)],['Azione',label(log.action)],['Campo',label(log.field_name)],['Valore precedente',log.old_value],['Nuovo valore',log.new_value]];openModal('Dettagli attività','REGISTRO · SOLA LETTURA',`<div class="modal-body"><dl class="detail-list">${lines.map(([k,v])=>`<div><dt>${escapeHtml(k)}</dt><dd>${typeof v==='object'&&v!==null?`<pre>${escapeHtml(logValue(log,k,v))}</pre>`:escapeHtml(logValue(log,k,v))}</dd></div>`).join('')}</dl></div>`,'Chiudi');$('.modal-save',modalRoot).type='button';$('.modal-save',modalRoot).removeAttribute('form');$('.modal-save',modalRoot).addEventListener('click',closeModal);}
 
 
 $('#login-form').addEventListener('submit', connectAndLogin);

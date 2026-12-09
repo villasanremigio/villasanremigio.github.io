@@ -45,7 +45,7 @@ $('#access-request-form')?.addEventListener('submit', event => {
 $('#recovery-request-form')?.addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget; const data = Object.fromEntries(new FormData(form));
-  const result = openAdminEmail('Richiesta di recupero password — Villa San Remigio', `Buongiorno,\n\nho dimenticato la password del mio account del catalogo botanico e chiedo agli Admin di verificare la mia utenza e preparare un link Supabase di recupero, diverso dall’invito iniziale.\n\nEmail dell’account: ${data.email}\n\nGrazie.`);
+  const result = openAdminEmail('Richiesta di recupero password — Villa San Remigio', `Buongiorno,\n\nho dimenticato la password del mio account del catalogo botanico e chiedo agli Admin di verificare la mia utenza e preparare un link di recupero.\n\nEmail dell’account: ${data.email}\n\nGrazie.`);
   if (!result.opened && !result.url) return unavailable();
   showEmailDraft(form, result);
 });
