@@ -1,1 +1,3 @@
 node_modules/
+.build-delivery/
+*.inspect.ndjson
